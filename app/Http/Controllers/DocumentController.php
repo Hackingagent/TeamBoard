@@ -10,7 +10,6 @@ use App\Models\DocumentFile;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
@@ -19,16 +18,14 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DocumentController extends Controller
 {
-    private function currentUserId(): int
-    {
-        return (int) (Auth::id() ?? User::value('id') ?? 1);
-    }
-
     public function index(Request $request): View
     {
+        $user = $request->user();
+        $user->loadMissing(['roles', 'departments']);
         $query = trim((string) $request->query('search', ''));
 
-        $documents = Document::with(['uploader', 'files'])
+        $documents = Document::with(['uploader', 'files', 'targetDepartments', 'targetRoles', 'targetUsers'])
+            ->visibleTo($user)
             ->when($query !== '', function ($q) use ($query): void {
                 $q->where(function ($sub) use ($query): void {
                     $sub->where('title', 'like', "%{$query}%")
@@ -44,13 +41,21 @@ class DocumentController extends Controller
         return view('documents.index', [
             'documents' => $documents,
             'categories' => $this->categories(),
-            'currentUserId' => $this->currentUserId(),
+            'currentUserId' => $user->id,
         ]);
     }
 
-    public function show(int $id): View
+    public function show(Request $request, int $id): View
     {
-        $document = Document::with(['uploader', 'files'])->findOrFail($id);
+        $user = $request->user();
+        $user->loadMissing(['roles', 'departments']);
+
+        $document = Document::with(['uploader', 'files', 'targetDepartments', 'targetRoles', 'targetUsers'])->findOrFail($id);
+
+        if (! $document->isVisibleTo($user)) {
+            ActivityLog::record('security.access_denied', "Denied viewing restricted document #{$document->id}.", $document);
+            abort(403, 'You do not have permission to view this document.');
+        }
 
         return view('documents.show', [
             'document' => $document,
@@ -69,6 +74,8 @@ class DocumentController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $user = $request->user();
+
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'category' => ['required', 'string', 'max:100'],
@@ -102,12 +109,15 @@ class DocumentController extends Controller
             'category' => $validated['category'],
             'status' => $validated['status'],
             'description' => $validated['description'] ?? null,
-            'uploader_id' => $this->currentUserId(),
+            'uploader_id' => $user->id,
             'share_scope' => $validated['share_scope'],
-            'target_department_ids' => $validated['share_scope'] === 'targeted' ? ($validated['department_ids'] ?? []) : [],
-            'target_roles' => $validated['share_scope'] === 'targeted' ? ($validated['roles'] ?? []) : [],
-            'target_staff_ids' => $validated['share_scope'] === 'targeted' ? ($validated['staff_ids'] ?? []) : [],
         ]);
+
+        $document->syncTargets(
+            $validated['department_ids'] ?? [],
+            $validated['roles'] ?? [],
+            $validated['staff_ids'] ?? []
+        );
 
         foreach ($request->file('documents', []) as $uploadedFile) {
             $storedPath = $uploadedFile->store("documents/{$document->id}", 'local');
@@ -120,7 +130,7 @@ class DocumentController extends Controller
             ]);
         }
 
-        $document->load(['uploader', 'files']);
+        $document->load(['uploader', 'files', 'targetDepartments', 'targetRoles', 'targetUsers']);
         $notifiedCount = 0;
 
         if ($document->status === 'published') {
@@ -143,9 +153,14 @@ class DocumentController extends Controller
             ->with('success', "Document \"{$document->title}\" {$statusLabel}.");
     }
 
-    public function edit(int $id): View
+    public function edit(Request $request, int $id): View
     {
-        $document = Document::with('files')->findOrFail($id);
+        $document = Document::with(['files', 'targetDepartments', 'targetRoles', 'targetUsers'])->findOrFail($id);
+
+        if (! $document->canBeManagedBy($request->user())) {
+            ActivityLog::record('security.access_denied', "Denied editing document #{$document->id}.", $document);
+            abort(403, 'Only the uploader or an Administrator can edit this document.');
+        }
 
         return view('documents.edit', [
             'document' => $document,
@@ -158,7 +173,13 @@ class DocumentController extends Controller
 
     public function update(Request $request, int $id): RedirectResponse
     {
-        $document = Document::with('files')->findOrFail($id);
+        $document = Document::with(['files', 'targetDepartments', 'targetRoles', 'targetUsers'])->findOrFail($id);
+
+        if (! $document->canBeManagedBy($request->user())) {
+            ActivityLog::record('security.access_denied', "Denied updating document #{$document->id}.", $document);
+            abort(403, 'Only the uploader or an Administrator can update this document.');
+        }
+
         $wasDraft = $document->status === 'draft';
 
         $validated = $request->validate([
@@ -197,10 +218,13 @@ class DocumentController extends Controller
             'status' => $validated['status'],
             'description' => $validated['description'] ?? null,
             'share_scope' => $validated['share_scope'],
-            'target_department_ids' => $validated['share_scope'] === 'targeted' ? ($validated['department_ids'] ?? []) : [],
-            'target_roles' => $validated['share_scope'] === 'targeted' ? ($validated['roles'] ?? []) : [],
-            'target_staff_ids' => $validated['share_scope'] === 'targeted' ? ($validated['staff_ids'] ?? []) : [],
         ]);
+
+        $document->syncTargets(
+            $validated['department_ids'] ?? [],
+            $validated['roles'] ?? [],
+            $validated['staff_ids'] ?? []
+        );
 
         $removeIds = $validated['remove_file_ids'] ?? [];
         if ($removeIds !== []) {
@@ -222,7 +246,7 @@ class DocumentController extends Controller
             ]);
         }
 
-        $document->load(['uploader', 'files']);
+        $document->load(['uploader', 'files', 'targetDepartments', 'targetRoles', 'targetUsers']);
         if ($wasDraft && $document->status === 'published') {
             $this->notifyRecipients($document);
         }
@@ -239,9 +263,18 @@ class DocumentController extends Controller
             ->with('success', "Document \"{$document->title}\" updated.");
     }
 
-    public function download(int $id, ?int $fileId = null): StreamedResponse|RedirectResponse
+    public function download(Request $request, int $id, ?int $fileId = null): StreamedResponse|RedirectResponse
     {
-        $document = Document::with('files')->findOrFail($id);
+        $user = $request->user();
+        $user->loadMissing(['roles', 'departments']);
+
+        $document = Document::with(['files', 'targetDepartments', 'targetRoles', 'targetUsers'])->findOrFail($id);
+
+        if (! $document->isVisibleTo($user)) {
+            ActivityLog::record('security.access_denied', "Denied downloading restricted document #{$document->id}.", $document);
+            abort(403, 'You do not have permission to download this document.');
+        }
+
         $file = $fileId
             ? $document->files->firstWhere('id', $fileId)
             : $document->files->first();
@@ -268,43 +301,42 @@ class DocumentController extends Controller
         }, $file->original_name);
     }
 
-    public function destroyFile(int $id, int $fileId): RedirectResponse
+    public function destroyFile(Request $request, int $id, int $fileId): RedirectResponse
     {
         $document = Document::findOrFail($id);
+
+        if (! $document->canBeManagedBy($request->user())) {
+            ActivityLog::record('security.access_denied', "Denied removing file #{$fileId} from document #{$document->id}.", $document);
+            abort(403, 'Only the uploader or an Administrator can remove files from this document.');
+        }
+
         $file = $document->files()->findOrFail($fileId);
         $name = $file->original_name;
 
         Storage::disk('local')->delete($file->stored_path);
         $file->delete();
 
-        ActivityLog::record(
-            'document.file_deleted',
-            "Removed attachment \"{$name}\" from \"{$document->title}\".",
-            $document
-        );
+        ActivityLog::record('document.file_deleted', "Removed attachment \"{$name}\" from \"{$document->title}\".", $document);
 
-        return redirect()
-            ->back()
-            ->with('success', "Attachment \"{$name}\" removed.");
+        return redirect()->back()->with('success', "Attachment \"{$name}\" removed.");
     }
 
-    public function destroy(int $id): RedirectResponse
+    public function destroy(Request $request, int $id): RedirectResponse
     {
         $document = Document::with('files')->findOrFail($id);
-        $title = $document->title;
 
+        if (! $document->canBeManagedBy($request->user())) {
+            ActivityLog::record('security.access_denied', "Denied deleting document #{$document->id}.", $document);
+            abort(403, 'Only the uploader or an Administrator can delete this document.');
+        }
+
+        $title = $document->title;
         foreach ($document->files as $file) {
             Storage::disk('local')->delete($file->stored_path);
         }
-
         $document->delete();
 
-        ActivityLog::record(
-            'document.deleted',
-            "Deleted document \"{$title}\" and its attachments.",
-            null,
-            ['document_id' => $id, 'title' => $title]
-        );
+        ActivityLog::record('document.deleted', "Deleted document \"{$title}\" and its attachments.", null, ['document_id' => $id, 'title' => $title]);
 
         return redirect()
             ->route('documents.index')

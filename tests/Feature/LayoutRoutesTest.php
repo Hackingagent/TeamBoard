@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -9,15 +10,19 @@ class LayoutRoutesTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_all_teamboard_layout_routes_render_successfully(): void
+    public function test_all_teamboard_layout_routes_render_successfully_for_authorized_admin(): void
     {
         $this->seed();
 
-        $routes = [
+        // Public guest routes
+        foreach (['/login', '/first-signin', '/register', '/api/v1/health'] as $uri) {
+            $this->get($uri)->assertOk();
+        }
+
+        $admin = User::where('username', 'TB-NT001')->firstOrFail();
+
+        $protectedRoutes = [
             '/',
-            '/login',
-            '/first-signin',
-            '/register',
             '/profile',
             '/directory',
             '/directory/1',
@@ -32,14 +37,13 @@ class LayoutRoutesTest extends TestCase
             '/documents/1',
             '/documents/1/edit',
             '/activity-logs',
-            '/api/v1/health',
             '/api/v1/departments',
             '/api/v1/directory',
             '/api/v1/announcements',
         ];
 
-        foreach ($routes as $uri) {
-            $this->get($uri)->assertOk();
+        foreach ($protectedRoutes as $uri) {
+            $this->actingAs($admin)->get($uri)->assertOk();
         }
     }
 }

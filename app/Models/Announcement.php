@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -22,9 +23,6 @@ class Announcement extends Model
         'expires_at',
         'author_id',
         'share_scope',
-        'target_department_ids',
-        'target_roles',
-        'target_staff_ids',
     ];
 
     protected function casts(): array
@@ -32,9 +30,6 @@ class Announcement extends Model
         return [
             'is_pinned' => 'boolean',
             'expires_at' => 'date',
-            'target_department_ids' => 'array',
-            'target_roles' => 'array',
-            'target_staff_ids' => 'array',
         ];
     }
 
@@ -43,25 +38,125 @@ class Announcement extends Model
         return $this->belongsTo(User::class, 'author_id');
     }
 
+    public function targetDepartments(): BelongsToMany
+    {
+        return $this->belongsToMany(Department::class, 'announcement_department');
+    }
+
+    public function targetRoles(): BelongsToMany
+    {
+        return $this->belongsToMany(Role::class, 'announcement_role');
+    }
+
+    public function targetUsers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'announcement_user');
+    }
+
     public function acknowledgements(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'announcement_acknowledgements')
             ->withPivot('acknowledged_at');
     }
 
+    /**
+     * @param  array<int, int>  $departmentIds
+     * @param  array<int, string>  $roleSlugs
+     * @param  array<int, int>  $userIds
+     */
+    public function syncTargets(array $departmentIds = [], array $roleSlugs = [], array $userIds = []): void
+    {
+        if ($this->share_scope !== 'targeted') {
+            $this->targetDepartments()->sync([]);
+            $this->targetRoles()->sync([]);
+            $this->targetUsers()->sync([]);
+
+            return;
+        }
+
+        $roleIds = Role::whereIn('slug', $roleSlugs)->pluck('id')->all();
+
+        $this->targetDepartments()->sync($departmentIds);
+        $this->targetRoles()->sync($roleIds);
+        $this->targetUsers()->sync($userIds);
+    }
+
+    /**
+     * Scope announcements visible to a given user (Row-Level Security).
+     */
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        if ($user->isAdmin()) {
+            return $query;
+        }
+
+        $deptIds = $user->department_ids;
+        $roleIds = $user->role_ids;
+
+        return $query->where(function (Builder $outer) use ($user, $deptIds, $roleIds): void {
+            $outer->where('author_id', $user->id)
+                ->orWhere(function (Builder $pub) use ($user, $deptIds, $roleIds): void {
+                    $pub->where('status', 'published')
+                        ->where(function (Builder $audience) use ($user, $deptIds, $roleIds): void {
+                            $audience->where('share_scope', 'all')
+                                ->orWhereHas('targetUsers', fn (Builder $q) => $q->where('users.id', $user->id));
+
+                            if ($deptIds !== []) {
+                                $audience->orWhereHas('targetDepartments', fn (Builder $q) => $q->whereIn('departments.id', $deptIds));
+                            }
+                            if ($roleIds !== []) {
+                                $audience->orWhereHas('targetRoles', fn (Builder $q) => $q->whereIn('roles.id', $roleIds));
+                            }
+                        });
+                });
+        });
+    }
+
+    public function isVisibleTo(User $user): bool
+    {
+        if ($user->isAdmin() || (int) $this->author_id === (int) $user->id) {
+            return true;
+        }
+
+        if ($this->status !== 'published') {
+            return false;
+        }
+
+        if ($this->share_scope !== 'targeted') {
+            return true;
+        }
+
+        $this->loadMissing(['targetDepartments', 'targetRoles', 'targetUsers']);
+
+        if ($this->targetUsers->contains('id', $user->id)) {
+            return true;
+        }
+
+        if (count(array_intersect($this->department_ids, $user->department_ids)) > 0) {
+            return true;
+        }
+
+        return count(array_intersect($this->roles, $user->role_slugs)) > 0;
+    }
+
+    public function canBeManagedBy(User $user): bool
+    {
+        return $user->isAdmin() || (int) $this->author_id === (int) $user->id;
+    }
+
     public function getDepartmentIdsAttribute(): array
     {
-        return array_map('intval', $this->target_department_ids ?? []);
+        return $this->targetDepartments->pluck('id')->map(fn ($id) => (int) $id)->all();
     }
 
     public function getRolesAttribute(): array
     {
-        return $this->target_roles ?? [];
+        return $this->targetRoles->pluck('slug')->all();
     }
 
     public function getStaffIdsAttribute(): array
     {
-        return array_map('intval', $this->target_staff_ids ?? []);
+        return $this->targetUsers->pluck('id')->map(fn ($id) => (int) $id)->all();
     }
 
     public function getAcknowledgedCountAttribute(): int
@@ -82,29 +177,24 @@ class Announcement extends Model
             return ['Company-Wide'];
         }
 
+        $this->loadMissing(['targetDepartments', 'targetRoles', 'targetUsers']);
+
         $labels = [];
-        if ($this->department_ids !== []) {
-            foreach (Department::whereIn('id', $this->department_ids)->pluck('name') as $name) {
-                $labels[] = "Dept: {$name}";
-            }
+        foreach ($this->targetDepartments as $dept) {
+            $labels[] = "Dept: {$dept->name}";
         }
-
-        $roleMap = User::availableRoles();
-        foreach ($this->roles as $key) {
-            $labels[] = 'Role: '.($roleMap[$key] ?? ucfirst($key));
+        foreach ($this->targetRoles as $role) {
+            $labels[] = "Role: {$role->name}";
         }
-
-        if ($this->staff_ids !== []) {
-            foreach (User::whereIn('id', $this->staff_ids)->pluck('name') as $name) {
-                $labels[] = "Staff: {$name}";
-            }
+        foreach ($this->targetUsers as $staff) {
+            $labels[] = "Staff: {$staff->name}";
         }
 
         return $labels ?: ['Company-Wide'];
     }
 
     /**
-     * Resolve all staff users who should receive email notifications for this announcement.
+     * Resolve all staff recipients via pivot relationships.
      *
      * @return Collection<int, User>
      */
@@ -116,27 +206,25 @@ class Announcement extends Model
                 ->get();
         }
 
-        $deptIds = $this->department_ids;
-        $targetRoles = $this->roles;
-        $staffIds = $this->staff_ids;
+        $this->loadMissing(['targetDepartments', 'targetRoles', 'targetUsers']);
 
-        return User::with('departments')
+        $deptIds = $this->targetDepartments->pluck('id')->all();
+        $roleIds = $this->targetRoles->pluck('id')->all();
+        $userIds = $this->targetUsers->pluck('id')->all();
+
+        return User::query()
             ->when($excludeUserId, fn ($q) => $q->where('id', '!=', $excludeUserId))
-            ->get()
-            ->filter(function (User $user) use ($deptIds, $targetRoles, $staffIds): bool {
-                if (in_array((int) $user->id, $staffIds, true)) {
-                    return true;
+            ->where(function (Builder $q) use ($deptIds, $roleIds, $userIds): void {
+                if ($userIds !== []) {
+                    $q->orWhereIn('id', $userIds);
                 }
-                if ($deptIds !== [] && count(array_intersect($user->department_ids, $deptIds)) > 0) {
-                    return true;
+                if ($deptIds !== []) {
+                    $q->orWhereHas('departments', fn (Builder $dq) => $dq->whereIn('departments.id', $deptIds));
                 }
-                if ($targetRoles !== [] && count(array_intersect($user->roles ?? [], $targetRoles)) > 0) {
-                    return true;
+                if ($roleIds !== []) {
+                    $q->orWhereHas('roles', fn (Builder $rq) => $rq->whereIn('roles.id', $roleIds));
                 }
-
-                return false;
             })
-            ->values();
+            ->get();
     }
 }
-

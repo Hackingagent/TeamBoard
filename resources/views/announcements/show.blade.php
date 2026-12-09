@@ -84,10 +84,12 @@
                 <span id="ackStatus" class="ann-ack-status" role="status" aria-live="polite"></span>
             </div>
 
-            <div class="ann-owner-actions">
-                <a href="{{ route('announcements.edit', $announcement->id) }}" class="btn btn-secondary">Edit</a>
-                <button type="button" id="openDeleteAnnModal" class="btn btn-danger">Delete</button>
-            </div>
+            @if (auth()->user() && $announcement->canBeManagedBy(auth()->user()))
+                <div class="ann-owner-actions">
+                    <a href="{{ route('announcements.edit', $announcement->id) }}" class="btn btn-secondary">Edit</a>
+                    <button type="button" id="openDeleteAnnModal" class="btn btn-danger">Delete</button>
+                </div>
+            @endif
         </footer>
     </article>
 

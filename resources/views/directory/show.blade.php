@@ -12,7 +12,7 @@
 
     $words         = preg_split('/\s+/', trim($employee->name));
     $initials      = Str::upper(Str::substr($words[0] ?? '', 0, 1) . Str::substr(count($words) > 1 ? end($words) : '', 0, 1));
-    $empRoles      = $employee->roles ?? [$employee->role ?? 'employee'];
+    $empRoles      = $employee->role_slugs;
     $empDepts      = $employee->departments ?? collect([$employee->department])->filter();
     $empDeptIds    = $empDepts->pluck('id')->all();
     $announcements = $employee->announcements ?? collect();
@@ -41,11 +41,13 @@
                 @endforeach
             </div>
         </div>
-        <div class="profile-banner-actions">
-            <button type="button" class="btn btn-primary" id="openProfileAssignModal">
-                Manage Roles &amp; Departments
-            </button>
-        </div>
+        @if (auth()->user()?->hasAnyRole(['admin', 'hr']))
+            <div class="profile-banner-actions">
+                <button type="button" class="btn btn-primary" id="openProfileAssignModal">
+                    Manage Roles &amp; Departments
+                </button>
+            </div>
+        @endif
     </header>
 
     <div class="profile-grid">

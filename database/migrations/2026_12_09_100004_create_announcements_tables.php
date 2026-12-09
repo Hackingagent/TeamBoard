@@ -18,11 +18,29 @@ return new class extends Migration
             $table->boolean('is_pinned')->default(false)->index();
             $table->date('expires_at')->nullable();
             $table->foreignId('author_id')->constrained('users')->cascadeOnDelete();
-            $table->string('share_scope', 20)->default('all');
-            $table->json('target_department_ids')->nullable();
-            $table->json('target_roles')->nullable();
-            $table->json('target_staff_ids')->nullable();
+            $table->string('share_scope', 20)->default('all')->index();
             $table->timestamps();
+        });
+
+        Schema::create('announcement_department', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('announcement_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('department_id')->constrained()->cascadeOnDelete();
+            $table->unique(['announcement_id', 'department_id']);
+        });
+
+        Schema::create('announcement_role', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('announcement_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('role_id')->constrained()->cascadeOnDelete();
+            $table->unique(['announcement_id', 'role_id']);
+        });
+
+        Schema::create('announcement_user', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('announcement_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->unique(['announcement_id', 'user_id']);
         });
 
         Schema::create('announcement_acknowledgements', function (Blueprint $table) {
@@ -37,7 +55,9 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('announcement_acknowledgements');
+        Schema::dropIfExists('announcement_user');
+        Schema::dropIfExists('announcement_role');
+        Schema::dropIfExists('announcement_department');
         Schema::dropIfExists('announcements');
     }
 };
-

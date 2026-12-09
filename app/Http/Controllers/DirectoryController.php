@@ -22,9 +22,8 @@ class DirectoryController extends Controller
         $query = trim((string) $request->query('q', ''));
         $departmentId = (string) $request->query('department', '');
         $roleFilter = (string) $request->query('role', '');
-        $sort = (string) $request->query('sort', 'name');
 
-        $builder = User::with('departments');
+        $builder = User::with(['departments', 'roles']);
 
         if ($query !== '') {
             $builder->where(function ($q) use ($query): void {
@@ -40,7 +39,7 @@ class DirectoryController extends Controller
         }
 
         if ($roleFilter !== '') {
-            $builder->whereJsonContains('roles', $roleFilter);
+            $builder->whereHas('roles', fn ($q) => $q->where('roles.slug', $roleFilter));
         }
 
         $builder->orderBy('name');
@@ -55,7 +54,7 @@ class DirectoryController extends Controller
 
     public function show(int $id): View
     {
-        $employee = User::with(['departments', 'announcements' => fn ($q) => $q->latest()->take(5)])
+        $employee = User::with(['departments', 'roles', 'announcements' => fn ($q) => $q->where('status', 'published')->latest()->take(5)])
             ->findOrFail($id);
 
         return view('directory.show', [
@@ -65,9 +64,6 @@ class DirectoryController extends Controller
         ]);
     }
 
-    /**
-     * Create a new staff member / admin with auto-generated unique username & one-time invite code email.
-     */
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
@@ -94,15 +90,15 @@ class DirectoryController extends Controller
             'phone' => $validated['phone'] ?? null,
             'office_location' => $validated['office_location'] ?? null,
             'bio' => $validated['bio'] ?? null,
-            'roles' => array_values(array_unique($validated['roles'])),
             'password' => Hash::make(Str::random(32)),
             'invite_code_hash' => Hash::make($plainInviteCode),
             'invite_code_expires_at' => now()->addHours(72),
             'must_set_password' => true,
         ]);
 
+        $user->syncRoleSlugs($validated['roles']);
         $user->departments()->sync($validated['departments']);
-        $user->load('departments');
+        $user->load(['departments', 'roles']);
 
         $mailStatus = 'Welcome email with first sign-in code sent.';
         try {
@@ -114,9 +110,9 @@ class DirectoryController extends Controller
 
         ActivityLog::record(
             'staff.created',
-            "Created staff account for {$user->name} ({$user->username}) with roles: ".implode(', ', $user->roles).'.',
+            "Created staff account for {$user->name} ({$user->username}) with roles: ".implode(', ', $user->role_slugs).'.',
             $user,
-            ['username' => $user->username, 'roles' => $user->roles, 'departments' => $validated['departments']]
+            ['username' => $user->username, 'roles' => $user->role_slugs, 'departments' => $validated['departments']]
         );
 
         return redirect()
@@ -124,9 +120,6 @@ class DirectoryController extends Controller
             ->with('success', "{$user->name} added with username {$user->username}. {$mailStatus}");
     }
 
-    /**
-     * Update an existing staff member's multiple roles and department memberships.
-     */
     public function updateAssignments(Request $request, int $id): RedirectResponse
     {
         $user = User::findOrFail($id);
@@ -138,14 +131,14 @@ class DirectoryController extends Controller
             'departments.*' => ['integer', 'exists:departments,id'],
         ]);
 
-        $user->update(['roles' => array_values(array_unique($validated['roles']))]);
+        $user->syncRoleSlugs($validated['roles']);
         $user->departments()->sync($validated['departments']);
 
         ActivityLog::record(
             'staff.assignments_updated',
             "Updated roles & departments for {$user->name} ({$user->username}).",
             $user,
-            ['roles' => $user->roles, 'departments' => $validated['departments']]
+            ['roles' => $user->role_slugs, 'departments' => $validated['departments']]
         );
 
         return redirect()

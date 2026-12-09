@@ -29,7 +29,6 @@ class UserFactory extends Factory
             'username' => 'TB-'.strtoupper(Str::random(2)).fake()->unique()->numerify('###'),
             'email' => fake()->unique()->safeEmail(),
             'job_title' => fake()->jobTitle(),
-            'roles' => ['employee'],
             'must_set_password' => false,
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),

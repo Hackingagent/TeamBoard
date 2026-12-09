@@ -20,5 +20,14 @@ class Department extends Model
     {
         return $this->belongsToMany(User::class)->withTimestamps();
     }
-}
 
+    public function documents(): BelongsToMany
+    {
+        return $this->belongsToMany(Document::class, 'document_department');
+    }
+
+    public function announcements(): BelongsToMany
+    {
+        return $this->belongsToMany(Announcement::class, 'announcement_department');
+    }
+}

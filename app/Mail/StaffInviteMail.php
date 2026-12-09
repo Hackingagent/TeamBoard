@@ -22,7 +22,7 @@ class StaffInviteMail extends Mailable
         public string $plainCode,
     ) {
         $roleMap = User::availableRoles();
-        $this->roleLabels = collect($user->roles ?? ['employee'])
+        $this->roleLabels = collect($user->role_slugs)
             ->map(fn (string $r): string => $roleMap[$r] ?? ucfirst($r))
             ->implode(', ');
 

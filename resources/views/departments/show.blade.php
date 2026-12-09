@@ -12,10 +12,12 @@
     <x-page-header
         :title="$department->name . ' (' . $department->code . ')'"
         :subtitle="$department->description ?: 'Department members and assignments.'">
-        <x-slot:actions>
-            <button type="button" class="btn btn-secondary" id="openShowEditDeptBtn">Edit Department</button>
-            <button type="button" class="btn btn-primary" id="openShowMembersBtn">+ Add / Manage Staff</button>
-        </x-slot:actions>
+        @if (auth()->user()?->hasAnyRole(['admin', 'manager']))
+            <x-slot:actions>
+                <button type="button" class="btn btn-secondary" id="openShowEditDeptBtn">Edit Department</button>
+                <button type="button" class="btn btn-primary" id="openShowMembersBtn">+ Add / Manage Staff</button>
+            </x-slot:actions>
+        @endif
     </x-page-header>
 
     <x-card title="Assigned Staff Members ({{ $department->staff_count }})" :padding="false">
@@ -47,7 +49,7 @@
                             </td>
                             <td>
                                 <div class="dept-pill-wrap">
-                                    @foreach ($member->roles ?? ['employee'] as $rKey)
+                                    @foreach ($member->role_slugs as $rKey)
                                         <x-badge :variant="$rKey === 'admin' ? 'danger' : ($rKey === 'manager' ? 'warning' : 'neutral')">
                                             {{ $availableRoles[$rKey] ?? ucfirst($rKey) }}
                                         </x-badge>
@@ -66,11 +68,13 @@
                             <td>
                                 <div class="dept-row-actions">
                                     <a href="{{ route('directory.show', $member) }}" class="btn btn-secondary dept-row-btn">Profile</a>
-                                    <form method="POST" action="{{ route('departments.members.remove', [$department->id, $member->id]) }}">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="btn btn-danger dept-row-btn">Remove</button>
-                                    </form>
+                                    @if (auth()->user()?->hasAnyRole(['admin', 'manager']))
+                                        <form method="POST" action="{{ route('departments.members.remove', [$department->id, $member->id]) }}">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="btn btn-danger dept-row-btn">Remove</button>
+                                        </form>
+                                    @endif
                                 </div>
                             </td>
                         </tr>

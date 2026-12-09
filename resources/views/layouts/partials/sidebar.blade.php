@@ -75,16 +75,18 @@
                     Departments
                 </x-nav-link>
             </li>
-            <li>
-                <x-nav-link :href="route('activity.index')" :active="request()->routeIs('activity.*')">
-                    <x-slot:icon>
-                        <svg class="nav-icon" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-                        </svg>
-                    </x-slot:icon>
-                    Activity Logs
-                </x-nav-link>
-            </li>
+            @if (auth()->user()?->isAdmin())
+                <li>
+                    <x-nav-link :href="route('activity.index')" :active="request()->routeIs('activity.*')">
+                        <x-slot:icon>
+                            <svg class="nav-icon" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                            </svg>
+                        </x-slot:icon>
+                        Activity Logs
+                    </x-nav-link>
+                </li>
+            @endif
             <li>
                 <x-nav-link :href="route('profile.show')" :active="request()->routeIs('profile.*')">
                     <x-slot:icon>

@@ -15,10 +15,7 @@ return new class extends Migration
             $table->string('status', 20)->default('published')->index();
             $table->text('description')->nullable();
             $table->foreignId('uploader_id')->constrained('users')->cascadeOnDelete();
-            $table->string('share_scope', 20)->default('all');
-            $table->json('target_department_ids')->nullable();
-            $table->json('target_roles')->nullable();
-            $table->json('target_staff_ids')->nullable();
+            $table->string('share_scope', 20)->default('all')->index();
             $table->timestamps();
         });
 
@@ -31,12 +28,35 @@ return new class extends Migration
             $table->unsignedBigInteger('file_size')->default(0);
             $table->timestamps();
         });
+
+        Schema::create('document_department', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('document_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('department_id')->constrained()->cascadeOnDelete();
+            $table->unique(['document_id', 'department_id']);
+        });
+
+        Schema::create('document_role', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('document_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('role_id')->constrained()->cascadeOnDelete();
+            $table->unique(['document_id', 'role_id']);
+        });
+
+        Schema::create('document_user', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('document_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->unique(['document_id', 'user_id']);
+        });
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('document_user');
+        Schema::dropIfExists('document_role');
+        Schema::dropIfExists('document_department');
         Schema::dropIfExists('document_files');
         Schema::dropIfExists('documents');
     }
 };
-

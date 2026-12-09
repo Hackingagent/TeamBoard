@@ -13,7 +13,9 @@
             <h1 class="da-title">Shared Document Library</h1>
             <p class="text-muted" style="margin: 4px 0 0;">Click a document's Files dropdown to download attachments, or open View to inspect sharing details.</p>
         </div>
-        <a href="{{ route('documents.create') }}" class="da-btn da-btn-primary">+ Upload Document</a>
+        @if (auth()->user()?->hasAnyRole(['admin', 'manager', 'hr', 'it_support']))
+            <a href="{{ route('documents.create') }}" class="da-btn da-btn-primary">+ Upload Document</a>
+        @endif
     </div>
 
     {{-- Search, Ownership, Status & Category Filters --}}
@@ -145,13 +147,15 @@
                             <td>
                                 <div class="da-action-group">
                                     <a href="{{ route('documents.show', $doc->id) }}" class="da-btn da-btn-primary da-btn-sm">View</a>
-                                    <a href="{{ route('documents.edit', $doc->id) }}" class="da-btn da-btn-outline da-btn-sm">Edit</a>
-                                    <button type="button"
-                                            class="da-btn da-btn-danger da-btn-sm"
-                                            data-delete-url="{{ route('documents.destroy', $doc->id) }}"
-                                            data-doc-title="{{ $doc->title }}">
-                                        Delete
-                                    </button>
+                                    @if (auth()->user() && $doc->canBeManagedBy(auth()->user()))
+                                        <a href="{{ route('documents.edit', $doc->id) }}" class="da-btn da-btn-outline da-btn-sm">Edit</a>
+                                        <button type="button"
+                                                class="da-btn da-btn-danger da-btn-sm"
+                                                data-delete-url="{{ route('documents.destroy', $doc->id) }}"
+                                                data-doc-title="{{ $doc->title }}">
+                                            Delete
+                                        </button>
+                                    @endif
                                 </div>
                             </td>
                         </tr>

@@ -7,6 +7,7 @@ use App\Models\Announcement;
 use App\Models\Department;
 use App\Models\Document;
 use App\Models\DocumentFile;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Storage;
@@ -15,7 +16,20 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        // 1. Seed Departments
+        // 1. Seed Normalized Roles Table
+        $roleDefinitions = [
+            ['slug' => 'employee', 'name' => 'Employee', 'description' => 'Standard intranet staff member with read/download access.'],
+            ['slug' => 'manager', 'name' => 'Manager', 'description' => 'Can manage departments, post announcements, and share documents.'],
+            ['slug' => 'admin', 'name' => 'Admin', 'description' => 'Full system administrator with access to staff management and activity logs.'],
+            ['slug' => 'hr', 'name' => 'HR Officer', 'description' => 'Can onboard staff, assign roles/departments, and publish HR updates.'],
+            ['slug' => 'it_support', 'name' => 'IT Support', 'description' => 'Can publish IT/security notices and technical documentation.'],
+        ];
+
+        foreach ($roleDefinitions as $roleDef) {
+            Role::firstOrCreate(['slug' => $roleDef['slug']], $roleDef);
+        }
+
+        // 2. Seed Departments
         $deptData = [
             ['name' => 'Engineering', 'code' => 'ENG', 'description' => 'Software development, intranet infrastructure, and QA.'],
             ['name' => 'Human Resources', 'code' => 'HR', 'description' => 'Recruitment, onboarding, staff welfare, and policies.'],
@@ -30,7 +44,7 @@ class DatabaseSeeder extends Seeder
             return [$d['code'] => $dept];
         });
 
-        // 2. Seed TeamBoard Group Staff Members (default password: "password")
+        // 3. Seed TeamBoard Group Staff Members (default password: "password")
         $staffData = [
             [
                 'name' => 'Ngulefac Terence',
@@ -91,7 +105,8 @@ class DatabaseSeeder extends Seeder
 
         $users = collect($staffData)->mapWithKeys(function (array $item) use ($departments): array {
             $deptCodes = $item['depts'];
-            unset($item['depts']);
+            $roleSlugs = $item['roles'];
+            unset($item['depts'], $item['roles']);
 
             $user = User::firstOrCreate(
                 ['email' => $item['email']],
@@ -102,13 +117,14 @@ class DatabaseSeeder extends Seeder
                 ])
             );
 
+            $user->syncRoleSlugs($roleSlugs);
             $deptIds = collect($deptCodes)->map(fn (string $code) => $departments[$code]->id)->all();
             $user->departments()->sync($deptIds);
 
             return [$item['username'] => $user];
         });
 
-        // 3. Seed Announcements (Published + Draft)
+        // 4. Seed Announcements with Normalized Target Pivot Relationships
         if (Announcement::count() === 0) {
             Announcement::create([
                 'title' => '2026 Annual Leave Policy Update',
@@ -122,7 +138,7 @@ class DatabaseSeeder extends Seeder
                 'share_scope' => 'all',
             ]);
 
-            Announcement::create([
+            $secNotice = Announcement::create([
                 'title' => 'Mandatory Password Rotation Reminder',
                 'body' => "As part of our quarterly OWASP security compliance check, all employees are required to update their intranet and workstation passwords before Friday at 17:00.\n\nContact IT Support if you need assistance.",
                 'category' => 'Urgent',
@@ -132,11 +148,10 @@ class DatabaseSeeder extends Seeder
                 'expires_at' => now()->addDays(7),
                 'author_id' => $users['TB-NT001']->id,
                 'share_scope' => 'targeted',
-                'target_department_ids' => [$departments['ENG']->id, $departments['IT']->id],
-                'target_roles' => ['admin', 'it_support'],
             ]);
+            $secNotice->syncTargets([$departments['ENG']->id, $departments['IT']->id], ['admin', 'it_support'], []);
 
-            Announcement::create([
+            $draftNotice = Announcement::create([
                 'title' => 'End-of-Year Staff Appreciation Dinner (Draft)',
                 'body' => "Draft notice for the upcoming December staff appreciation dinner. Venue and catering schedule are currently being confirmed with Operations before publishing company-wide.",
                 'category' => 'Events',
@@ -146,13 +161,11 @@ class DatabaseSeeder extends Seeder
                 'expires_at' => now()->addDays(20),
                 'author_id' => $users['TB-NT001']->id,
                 'share_scope' => 'targeted',
-                'target_department_ids' => [$departments['HR']->id, $departments['OPS']->id],
-                'target_roles' => ['manager'],
-                'target_staff_ids' => [$users['TB-TM001']->id],
             ]);
+            $draftNotice->syncTargets([$departments['HR']->id, $departments['OPS']->id], ['manager'], [$users['TB-TM001']->id]);
         }
 
-        // 4. Seed Multi-File Documents (Published + Draft)
+        // 5. Seed Multi-File Documents with Normalized Target Pivot Relationships
         if (Document::count() === 0) {
             $doc1 = Document::create([
                 'title' => 'Employee Code of Conduct & Compliance Pack',
@@ -162,7 +175,6 @@ class DatabaseSeeder extends Seeder
                 'uploader_id' => $users['TB-RP001']->id,
                 'share_scope' => 'all',
             ]);
-
             $this->seedSampleFile($doc1, 'code-of-conduct-2026.pdf', 'pdf', "TeamBoard Employee Code of Conduct 2026\nAll employees must adhere to company ethics and security standards.\n");
             $this->seedSampleFile($doc1, 'acknowledgement-form.docx', 'docx', "Employee Policy Acknowledgement Form\nSignature: _____________________\n");
 
@@ -173,10 +185,8 @@ class DatabaseSeeder extends Seeder
                 'description' => 'Departmental budget workbook and summary presentation.',
                 'uploader_id' => $users['TB-AW001']->id,
                 'share_scope' => 'targeted',
-                'target_department_ids' => [$departments['FIN']->id],
-                'target_roles' => ['manager', 'admin'],
             ]);
-
+            $doc2->syncTargets([$departments['FIN']->id], ['manager', 'admin'], []);
             $this->seedSampleFile($doc2, 'q4-budget-tracker.xlsx', 'xlsx', "Q4 Budget Tracker Sample Data\n");
             $this->seedSampleFile($doc2, 'q4-finance-briefing.pptx', 'pptx', "Q4 Finance Briefing Slides\n");
 
@@ -187,19 +197,16 @@ class DatabaseSeeder extends Seeder
                 'description' => 'Working draft of hybrid work scheduling guidelines awaiting leadership review.',
                 'uploader_id' => $users['TB-NT001']->id,
                 'share_scope' => 'targeted',
-                'target_department_ids' => [$departments['HR']->id],
-                'target_roles' => ['hr', 'admin'],
-                'target_staff_ids' => [$users['TB-RP001']->id],
             ]);
-
+            $doc3->syncTargets([$departments['HR']->id], ['hr', 'admin'], [$users['TB-RP001']->id]);
             $this->seedSampleFile($doc3, 'remote-work-policy-draft.docx', 'docx', "Draft Remote Work Policy v2\n");
         }
 
-        // 5. Seed Initial Activity Log
+        // 6. Seed Initial Activity Log
         if (ActivityLog::count() === 0) {
             ActivityLog::record(
                 'system.seeded',
-                'TeamBoard database seeded with departments, staff accounts, announcements, and shared documents.',
+                'TeamBoard database seeded with normalized roles, departments, staff accounts, announcements, and shared documents.',
                 null,
                 [],
                 $users['TB-NT001']->id

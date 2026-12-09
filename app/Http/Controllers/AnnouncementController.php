@@ -10,22 +10,20 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\View\View;
 
 class AnnouncementController extends Controller
 {
-    private function currentUserId(): int
+    public function index(Request $request): View
     {
-        return (int) (Auth::id() ?? User::value('id') ?? 1);
-    }
+        $user = $request->user();
+        $user->loadMissing(['roles', 'departments']);
 
-    public function index(): View
-    {
-        $all = Announcement::with('author')
+        $all = Announcement::with(['author', 'targetDepartments', 'targetRoles', 'targetUsers'])
             ->withCount('acknowledgements')
+            ->visibleTo($user)
             ->latest()
             ->get();
 
@@ -37,7 +35,7 @@ class AnnouncementController extends Controller
             'announcements' => $regular,
             'departments' => Department::orderBy('name')->get(),
             'categories' => self::categories(),
-            'currentUserId' => $this->currentUserId(),
+            'currentUserId' => $user->id,
         ]);
     }
 
@@ -53,6 +51,8 @@ class AnnouncementController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $user = $request->user();
+
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:150'],
             'category' => ['required', 'string', 'max:50'],
@@ -90,14 +90,19 @@ class AnnouncementController extends Controller
             'priority' => $validated['priority'],
             'is_pinned' => $request->boolean('is_pinned'),
             'expires_at' => $validated['expires_at'] ?? null,
-            'author_id' => $this->currentUserId(),
+            'author_id' => $user->id,
             'share_scope' => $validated['share_scope'],
-            'target_department_ids' => $validated['share_scope'] === 'targeted' ? ($validated['department_ids'] ?? []) : [],
-            'target_roles' => $validated['share_scope'] === 'targeted' ? ($validated['roles'] ?? []) : [],
-            'target_staff_ids' => $validated['share_scope'] === 'targeted' ? ($validated['staff_ids'] ?? []) : [],
         ]);
 
+        $announcement->syncTargets(
+            $validated['department_ids'] ?? [],
+            $validated['roles'] ?? [],
+            $validated['staff_ids'] ?? []
+        );
+
+        $announcement->load(['author', 'targetDepartments', 'targetRoles', 'targetUsers']);
         $notifiedCount = 0;
+
         if ($announcement->status === 'published') {
             $notifiedCount = $this->notifyRecipients($announcement);
         }
@@ -118,20 +123,33 @@ class AnnouncementController extends Controller
             ->with('success', "Announcement \"{$announcement->title}\" {$statusLabel}.");
     }
 
-    public function show(int $id): View
+    public function show(Request $request, int $id): View
     {
-        $announcement = Announcement::with('author')
+        $user = $request->user();
+        $user->loadMissing(['roles', 'departments']);
+
+        $announcement = Announcement::with(['author', 'targetDepartments', 'targetRoles', 'targetUsers'])
             ->withCount('acknowledgements')
             ->findOrFail($id);
+
+        if (! $announcement->isVisibleTo($user)) {
+            ActivityLog::record('security.access_denied', "Denied viewing restricted announcement #{$announcement->id}.", $announcement);
+            abort(403, 'You do not have permission to view this announcement.');
+        }
 
         return view('announcements.show', [
             'announcement' => $announcement,
         ]);
     }
 
-    public function edit(int $id): View
+    public function edit(Request $request, int $id): View
     {
-        $announcement = Announcement::findOrFail($id);
+        $announcement = Announcement::with(['targetDepartments', 'targetRoles', 'targetUsers'])->findOrFail($id);
+
+        if (! $announcement->canBeManagedBy($request->user())) {
+            ActivityLog::record('security.access_denied', "Denied editing announcement #{$announcement->id}.", $announcement);
+            abort(403, 'Only the author or an Administrator can edit this announcement.');
+        }
 
         return view('announcements.edit', [
             'announcement' => $announcement,
@@ -144,7 +162,13 @@ class AnnouncementController extends Controller
 
     public function update(Request $request, int $id): RedirectResponse
     {
-        $announcement = Announcement::findOrFail($id);
+        $announcement = Announcement::with(['targetDepartments', 'targetRoles', 'targetUsers'])->findOrFail($id);
+
+        if (! $announcement->canBeManagedBy($request->user())) {
+            ActivityLog::record('security.access_denied', "Denied updating announcement #{$announcement->id}.", $announcement);
+            abort(403, 'Only the author or an Administrator can update this announcement.');
+        }
+
         $wasDraft = $announcement->status === 'draft';
 
         $validated = $request->validate([
@@ -185,11 +209,15 @@ class AnnouncementController extends Controller
             'is_pinned' => $request->boolean('is_pinned'),
             'expires_at' => $validated['expires_at'] ?? null,
             'share_scope' => $validated['share_scope'],
-            'target_department_ids' => $validated['share_scope'] === 'targeted' ? ($validated['department_ids'] ?? []) : [],
-            'target_roles' => $validated['share_scope'] === 'targeted' ? ($validated['roles'] ?? []) : [],
-            'target_staff_ids' => $validated['share_scope'] === 'targeted' ? ($validated['staff_ids'] ?? []) : [],
         ]);
 
+        $announcement->syncTargets(
+            $validated['department_ids'] ?? [],
+            $validated['roles'] ?? [],
+            $validated['staff_ids'] ?? []
+        );
+
+        $announcement->load(['author', 'targetDepartments', 'targetRoles', 'targetUsers']);
         if ($wasDraft && $announcement->status === 'published') {
             $this->notifyRecipients($announcement);
         }
@@ -205,18 +233,19 @@ class AnnouncementController extends Controller
             ->with('success', "Announcement \"{$announcement->title}\" updated.");
     }
 
-    public function destroy(int $id): RedirectResponse
+    public function destroy(Request $request, int $id): RedirectResponse
     {
         $announcement = Announcement::findOrFail($id);
+
+        if (! $announcement->canBeManagedBy($request->user())) {
+            ActivityLog::record('security.access_denied', "Denied deleting announcement #{$announcement->id}.", $announcement);
+            abort(403, 'Only the author or an Administrator can delete this announcement.');
+        }
+
         $title = $announcement->title;
         $announcement->delete();
 
-        ActivityLog::record(
-            'announcement.deleted',
-            "Deleted announcement \"{$title}\".",
-            null,
-            ['announcement_id' => $id, 'title' => $title]
-        );
+        ActivityLog::record('announcement.deleted', "Deleted announcement \"{$title}\".", null, ['announcement_id' => $id, 'title' => $title]);
 
         return redirect()
             ->route('announcements.index')
@@ -225,14 +254,21 @@ class AnnouncementController extends Controller
 
     public function acknowledge(Request $request, int $id): JsonResponse
     {
-        $announcement = Announcement::findOrFail($id);
-        $userId = $this->currentUserId();
+        $user = $request->user();
+        $user->loadMissing(['roles', 'departments']);
+
+        $announcement = Announcement::with(['targetDepartments', 'targetRoles', 'targetUsers'])->findOrFail($id);
+
+        if (! $announcement->isVisibleTo($user)) {
+            abort(403, 'You cannot acknowledge an announcement you do not have access to.');
+        }
+
         $acknowledged = (bool) $request->boolean('acknowledged', true);
 
         if ($acknowledged) {
-            $announcement->acknowledgements()->syncWithoutDetaching([$userId => ['acknowledged_at' => now()]]);
+            $announcement->acknowledgements()->syncWithoutDetaching([$user->id => ['acknowledged_at' => now()]]);
         } else {
-            $announcement->acknowledgements()->detach($userId);
+            $announcement->acknowledgements()->detach($user->id);
         }
 
         ActivityLog::record(

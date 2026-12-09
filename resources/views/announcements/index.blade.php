@@ -10,9 +10,11 @@
     <x-page-header
         title="Announcements"
         subtitle="Company-wide notices, targeted alerts, and drafts.">
-        <x-slot:actions>
-            <a href="{{ route('announcements.create') }}" class="btn btn-primary">+ Post Announcement</a>
-        </x-slot:actions>
+        @if (auth()->user()?->hasAnyRole(['admin', 'manager', 'hr', 'it_support']))
+            <x-slot:actions>
+                <a href="{{ route('announcements.create') }}" class="btn btn-primary">+ Post Announcement</a>
+            </x-slot:actions>
+        @endif
     </x-page-header>
 
     {{-- Filter Bar --}}

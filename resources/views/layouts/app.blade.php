@@ -65,9 +65,11 @@
                 </div>
 
                 <div class="topbar-right">
-                    <a href="{{ route('announcements.create') }}" class="btn btn-primary">
-                        + Post Notice
-                    </a>
+                    @if (auth()->user()?->hasAnyRole(['admin', 'manager', 'hr', 'it_support']))
+                        <a href="{{ route('announcements.create') }}" class="btn btn-primary">
+                            + Post Notice
+                        </a>
+                    @endif
 
                     <button type="button"
                             class="theme-toggle-btn"

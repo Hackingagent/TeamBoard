@@ -18,10 +18,12 @@
     <x-page-header
         :title="$document->title"
         :subtitle="'Uploaded by ' . ($document->uploader->name ?? 'Staff') . ' · ' . optional($document->created_at)->format('M d, Y')">
-        <x-slot:actions>
-            <a href="{{ route('documents.edit', $document->id) }}" class="btn btn-secondary">Edit Document</a>
-            <button type="button" id="openDocDeleteModal" class="btn btn-danger">Delete</button>
-        </x-slot:actions>
+        @if (auth()->user() && $document->canBeManagedBy(auth()->user()))
+            <x-slot:actions>
+                <a href="{{ route('documents.edit', $document->id) }}" class="btn btn-secondary">Edit Document</a>
+                <button type="button" id="openDocDeleteModal" class="btn btn-danger">Delete</button>
+            </x-slot:actions>
+        @endif
     </x-page-header>
 
     <div class="doc-show-grid">
@@ -56,11 +58,13 @@
                                 <a href="{{ route('documents.download', [$document->id, $file->id]) }}" class="btn btn-primary doc-show-btn-sm">
                                     Download
                                 </a>
-                                <form method="POST" action="{{ route('documents.files.destroy', [$document->id, $file->id]) }}">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="btn btn-secondary doc-show-btn-sm">Remove</button>
-                                </form>
+                                @if (auth()->user() && $document->canBeManagedBy(auth()->user()))
+                                    <form method="POST" action="{{ route('documents.files.destroy', [$document->id, $file->id]) }}">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="btn btn-secondary doc-show-btn-sm">Remove</button>
+                                    </form>
+                                @endif
                             </div>
                         </li>
                     @empty

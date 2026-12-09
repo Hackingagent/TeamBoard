@@ -12,7 +12,9 @@
         subtitle="Create and manage company departments and assign staff members (staff can belong to multiple departments).">
         <x-slot:actions>
             <a href="{{ route('directory.index') }}" class="btn btn-secondary">Employee Directory</a>
-            <button type="button" class="btn btn-primary" id="openCreateDeptBtn">+ Add Department</button>
+            @if (auth()->user()?->hasAnyRole(['admin', 'manager']))
+                <button type="button" class="btn btn-primary" id="openCreateDeptBtn">+ Add Department</button>
+            @endif
         </x-slot:actions>
     </x-page-header>
 
@@ -74,30 +76,32 @@
 
                 <div class="dept-card-actions">
                     <a href="{{ route('departments.show', $dept->id) }}" class="btn btn-secondary dept-btn-sm">View</a>
-                    <button type="button"
-                            class="btn btn-primary dept-btn-sm"
-                            data-manage-members
-                            data-dept-name="{{ $dept->name }}"
-                            data-sync-url="{{ route('departments.members.sync', $dept->id) }}"
-                            data-member-ids='@json($dept->member_ids)'>
-                        Members
-                    </button>
-                    <button type="button"
-                            class="btn btn-secondary dept-btn-sm"
-                            data-edit-dept
-                            data-update-url="{{ route('departments.update', $dept->id) }}"
-                            data-dept-name="{{ $dept->name }}"
-                            data-dept-code="{{ $dept->code }}"
-                            data-dept-desc="{{ $dept->description }}">
-                        Edit
-                    </button>
-                    <button type="button"
-                            class="btn btn-danger dept-btn-sm"
-                            data-delete-dept
-                            data-delete-url="{{ route('departments.destroy', $dept->id) }}"
-                            data-dept-name="{{ $dept->name }}">
-                        Delete
-                    </button>
+                    @if (auth()->user()?->hasAnyRole(['admin', 'manager']))
+                        <button type="button"
+                                class="btn btn-primary dept-btn-sm"
+                                data-manage-members
+                                data-dept-name="{{ $dept->name }}"
+                                data-sync-url="{{ route('departments.members.sync', $dept->id) }}"
+                                data-member-ids='@json($dept->member_ids)'>
+                            Members
+                        </button>
+                        <button type="button"
+                                class="btn btn-secondary dept-btn-sm"
+                                data-edit-dept
+                                data-update-url="{{ route('departments.update', $dept->id) }}"
+                                data-dept-name="{{ $dept->name }}"
+                                data-dept-code="{{ $dept->code }}"
+                                data-dept-desc="{{ $dept->description }}">
+                            Edit
+                        </button>
+                        <button type="button"
+                                class="btn btn-danger dept-btn-sm"
+                                data-delete-dept
+                                data-delete-url="{{ route('departments.destroy', $dept->id) }}"
+                                data-dept-name="{{ $dept->name }}">
+                            Delete
+                        </button>
+                    @endif
                 </div>
             </article>
         @endforeach

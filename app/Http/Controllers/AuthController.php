@@ -161,12 +161,12 @@ class AuthController extends Controller
             'username' => $username,
             'email' => $validated['email'],
             'job_title' => $validated['job_title'],
-            'roles' => ['employee'],
             'password' => $validated['password'],
             'must_set_password' => false,
             'email_verified_at' => now(),
         ]);
 
+        $user->syncRoleSlugs(['employee']);
         $user->departments()->attach($validated['department_id']);
 
         Auth::login($user);

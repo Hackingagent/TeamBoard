@@ -40,9 +40,11 @@
                 </button>
             </div>
 
-            <button type="button" class="btn btn-primary" id="openAddStaffBtn">
-                + Add Staff / Admin
-            </button>
+            @if (auth()->user()?->hasAnyRole(['admin', 'hr']))
+                <button type="button" class="btn btn-primary" id="openAddStaffBtn">
+                    + Add Staff / Admin
+                </button>
+            @endif
         </div>
     </header>
 
@@ -105,7 +107,7 @@
                 @php
                     $words    = preg_split('/\s+/', trim($employee->name));
                     $initials = Str::upper(Str::substr($words[0] ?? '', 0, 1) . Str::substr(count($words) > 1 ? end($words) : '', 0, 1));
-                    $empRoles = $employee->roles ?? [$employee->role ?? 'employee'];
+                    $empRoles = $employee->role_slugs;
                     $empDepts = $employee->departments ?? collect([$employee->department])->filter();
                     $empDeptIds = $empDepts->pluck('id')->all();
                 @endphp
@@ -155,15 +157,17 @@
                         <div class="staff-card-actions">
                             <a href="{{ route('directory.show', $employee) }}" class="btn btn-secondary staff-action-btn"
                                aria-label="View profile of {{ $employee->name }}">View Profile</a>
-                            <button type="button"
-                                    class="btn btn-primary staff-action-btn"
-                                    data-manage-staff
-                                    data-staff-name="{{ $employee->name }}"
-                                    data-update-url="{{ route('directory.assignments.update', $employee->id) }}"
-                                    data-staff-roles='@json($empRoles)'
-                                    data-staff-depts='@json($empDeptIds)'>
-                                Roles &amp; Depts
-                            </button>
+                            @if (auth()->user()?->hasAnyRole(['admin', 'hr']))
+                                <button type="button"
+                                        class="btn btn-primary staff-action-btn"
+                                        data-manage-staff
+                                        data-staff-name="{{ $employee->name }}"
+                                        data-update-url="{{ route('directory.assignments.update', $employee->id) }}"
+                                        data-staff-roles='@json($empRoles)'
+                                        data-staff-depts='@json($empDeptIds)'>
+                                    Roles &amp; Depts
+                                </button>
+                            @endif
                         </div>
                     </article>
                 </li>

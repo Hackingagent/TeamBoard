@@ -14,7 +14,6 @@ return new class extends Migration
             $table->string('phone', 40)->nullable()->after('job_title');
             $table->string('office_location', 120)->nullable()->after('phone');
             $table->text('bio')->nullable()->after('office_location');
-            $table->json('roles')->nullable()->after('bio');
             $table->string('invite_code_hash')->nullable()->after('password');
             $table->timestamp('invite_code_expires_at')->nullable()->after('invite_code_hash');
             $table->boolean('must_set_password')->default(false)->after('invite_code_expires_at');
@@ -30,7 +29,6 @@ return new class extends Migration
                 'phone',
                 'office_location',
                 'bio',
-                'roles',
                 'invite_code_hash',
                 'invite_code_expires_at',
                 'must_set_password',
@@ -38,4 +36,3 @@ return new class extends Migration
         });
     }
 };
-

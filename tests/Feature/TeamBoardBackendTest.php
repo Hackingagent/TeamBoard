@@ -42,7 +42,8 @@ class TeamBoardBackendTest extends TestCase
         $newStaff = User::where('email', 'paul.ndifor@teamboard.local')->firstOrFail();
         $this->assertStringStartsWith('TB-PN', $newStaff->username);
         $this->assertTrue($newStaff->must_set_password);
-        $this->assertEqualsCanonicalizing(['admin', 'it_support'], $newStaff->roles);
+        $this->assertEqualsCanonicalizing(['admin', 'it_support'], $newStaff->role_slugs);
+        $this->assertCount(2, $newStaff->roles);
         $this->assertCount(2, $newStaff->departments);
 
         $capturedCode = null;
@@ -177,6 +178,39 @@ class TeamBoardBackendTest extends TestCase
         $this->assertDatabaseHas('activity_logs', [
             'action' => 'announcement.acknowledged',
             'user_id' => $targetStaff->id,
+        ]);
+    }
+
+    public function test_rbac_middleware_and_row_level_visibility_restrict_unauthorized_employees(): void
+    {
+        $this->seed();
+
+        $employee = User::where('username', 'TB-TR001')->firstOrFail(); // Employee only (Engineering)
+        $financeDoc = Document::where('title', 'Q4 Budget & Expense Reconciliation Bundle')->firstOrFail();
+        $draftDoc = Document::where('status', 'draft')->firstOrFail();
+        $publicDoc = Document::where('share_scope', 'all')->firstOrFail();
+
+        // Employee blocked from Admin/Manager/HR routes with 403
+        $this->actingAs($employee)->get(route('activity.index'))->assertForbidden();
+        $this->actingAs($employee)->get(route('documents.create'))->assertForbidden();
+        $this->actingAs($employee)->get(route('announcements.create'))->assertForbidden();
+        $this->actingAs($employee)->post(route('directory.store'), [])->assertForbidden();
+        $this->actingAs($employee)->post(route('departments.store'), [])->assertForbidden();
+
+        // Employee cannot view or download a Finance-only document or another user's draft
+        $this->actingAs($employee)->get(route('documents.show', $financeDoc->id))->assertForbidden();
+        $this->actingAs($employee)->get(route('documents.download', $financeDoc->id))->assertForbidden();
+        $this->actingAs($employee)->get(route('documents.show', $draftDoc->id))->assertForbidden();
+
+        // Employee CAN view a Company-Wide published document, but CANNOT edit or delete it
+        $this->actingAs($employee)->get(route('documents.show', $publicDoc->id))->assertOk();
+        $this->actingAs($employee)->get(route('documents.edit', $publicDoc->id))->assertForbidden();
+        $this->actingAs($employee)->delete(route('documents.destroy', $publicDoc->id))->assertForbidden();
+
+        // Security access-denied events are logged in activity_logs
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'security.access_denied',
+            'user_id' => $employee->id,
         ]);
     }
 }

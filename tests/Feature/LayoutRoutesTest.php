@@ -21,6 +21,8 @@ class LayoutRoutesTest extends TestCase
             '/announcements/1/edit',
             '/documents',
             '/documents/create',
+            '/documents/1',
+            '/documents/1/edit',
             '/departments',
             '/departments/1',
         ];

@@ -10,7 +10,7 @@
     <div class="ann-edit-wrap">
         <x-page-header
             title="Edit Announcement"
-            subtitle="Update the notice content, priority, or target department.">
+            subtitle="Update the notice content, status, priority, or target audience.">
             <x-slot:actions>
                 <a href="{{ route('announcements.show', $announcement->id) }}" class="btn btn-secondary">Cancel</a>
             </x-slot:actions>
@@ -45,23 +45,19 @@
                     </div>
 
                     <div class="form-group">
-                        <label for="edit_ann_department" class="form-label">Target Department</label>
-                        <select id="edit_ann_department" name="department_id" class="form-control">
-                            <option value="">Company-Wide (All Staff)</option>
-                            @foreach ($departments as $dept)
-                                <option value="{{ $dept->id }}" {{ (string) old('department_id', $announcement->department_id) === (string) $dept->id ? 'selected' : '' }}>
-                                    {{ $dept->name }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div class="form-group">
                         <label for="edit_ann_priority" class="form-label">Priority *</label>
                         <select id="edit_ann_priority" name="priority" class="form-control" required>
                             <option value="normal" {{ old('priority', $announcement->priority) === 'normal' ? 'selected' : '' }}>Normal</option>
                             <option value="high" {{ old('priority', $announcement->priority) === 'high' ? 'selected' : '' }}>High</option>
                             <option value="urgent" {{ old('priority', $announcement->priority) === 'urgent' ? 'selected' : '' }}>Urgent</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="edit_ann_status" class="form-label">Status *</label>
+                        <select id="edit_ann_status" name="status" class="form-control" required>
+                            <option value="published" {{ old('status', $announcement->status ?? 'published') === 'published' ? 'selected' : '' }}>Published</option>
+                            <option value="draft" {{ old('status', $announcement->status ?? 'published') === 'draft' ? 'selected' : '' }}>Draft</option>
                         </select>
                     </div>
                 </div>
@@ -83,6 +79,17 @@
                         </label>
                     </div>
                 </div>
+
+                {{-- Checkbox-Revealed Target Audience Selector --}}
+                <x-audience-selector
+                    :departments="$departments"
+                    :roles="$roles"
+                    :staff="$staff"
+                    :scope="$announcement->share_scope ?? 'all'"
+                    :selected-departments="$announcement->department_ids ?? []"
+                    :selected-roles="$announcement->roles ?? []"
+                    :selected-staff="$announcement->staff_ids ?? []"
+                    legend="Send Announcement To (Target Audience) *" />
 
                 <div class="form-group">
                     <div class="ann-edit-label-row">

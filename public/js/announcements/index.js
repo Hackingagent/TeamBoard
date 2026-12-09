@@ -1,29 +1,34 @@
 /**
  * TeamBoard — Announcements Feed Interactions (public/js/announcements/index.js)
- * - Live search, category pills, and department filter
+ * - Live search, category pills, Draft/Published status filter, and "Posted by Me" toggle
  */
 document.addEventListener('DOMContentLoaded', function () {
     var searchInput = document.getElementById('annSearchInput');
-    var deptSelect = document.getElementById('annDeptFilter');
+    var statusSelect = document.getElementById('annStatusFilter');
+    var mineToggle = document.getElementById('annMineToggle');
     var pills = document.querySelectorAll('.ann-pill[data-ann-cat]');
     var items = document.querySelectorAll('[data-ann-item]');
     var emptyState = document.getElementById('annEmptyState');
+
     var activeCategory = 'all';
+    var onlyMine = false;
 
     function applyFilters() {
         var q = searchInput ? searchInput.value.trim().toLowerCase() : '';
-        var dept = deptSelect ? deptSelect.value : 'all';
+        var status = statusSelect ? statusSelect.value : 'all';
         var visible = 0;
 
         items.forEach(function (card) {
             var cat = card.getAttribute('data-ann-cat') || '';
-            var itemDept = card.getAttribute('data-ann-dept') || 'company';
+            var itemStatus = card.getAttribute('data-ann-status') || 'published';
+            var itemMine = card.getAttribute('data-ann-mine') === '1';
             var blob = card.getAttribute('data-ann-search') || '';
 
             var okCat = activeCategory === 'all' || cat === activeCategory;
-            var okDept = dept === 'all' || itemDept === dept;
+            var okStatus = status === 'all' || itemStatus === status;
+            var okMine = !onlyMine || itemMine;
             var okSearch = !q || blob.includes(q);
-            var show = okCat && okDept && okSearch;
+            var show = okCat && okStatus && okMine && okSearch;
 
             card.style.display = show ? '' : 'none';
             if (show) visible++;
@@ -35,7 +40,16 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     if (searchInput) searchInput.addEventListener('input', applyFilters);
-    if (deptSelect) deptSelect.addEventListener('change', applyFilters);
+    if (statusSelect) statusSelect.addEventListener('change', applyFilters);
+
+    if (mineToggle) {
+        mineToggle.addEventListener('click', function () {
+            onlyMine = !onlyMine;
+            mineToggle.setAttribute('aria-pressed', String(onlyMine));
+            mineToggle.classList.toggle('is-active', onlyMine);
+            applyFilters();
+        });
+    }
 
     pills.forEach(function (pill) {
         pill.addEventListener('click', function () {

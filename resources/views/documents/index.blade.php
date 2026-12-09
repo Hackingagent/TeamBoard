@@ -11,20 +11,35 @@
     <div class="da-header">
         <div>
             <h1 class="da-title">Shared Document Library</h1>
-            <p class="text-muted" style="margin: 4px 0 0;">Browse multi-file document bundles shared across departments, roles, and staff.</p>
+            <p class="text-muted" style="margin: 4px 0 0;">Click a document's Files dropdown to download attachments, or open View to inspect sharing details.</p>
         </div>
         <a href="{{ route('documents.create') }}" class="da-btn da-btn-primary">+ Upload Document</a>
     </div>
 
-    {{-- Search Bar & Category Filter Pills --}}
+    {{-- Search, Ownership, Status & Category Filters --}}
     <div class="da-toolbar">
-        <div class="da-search-box">
-            <label for="docSearchInput" class="sr-only">Search documents</label>
-            <input type="text"
-                   id="docSearchInput"
-                   class="da-search-input"
-                   placeholder="Search by title, file name, uploader, or audience..."
-                   value="{{ request('search') }}">
+        <div class="da-toolbar-row">
+            <div class="da-search-box">
+                <label for="docSearchInput" class="sr-only">Search documents</label>
+                <input type="text"
+                       id="docSearchInput"
+                       class="da-search-input"
+                       placeholder="Search by document title, file name, or uploader..."
+                       value="{{ request('search') }}">
+            </div>
+
+            <div class="da-filter-controls">
+                <button type="button" id="docMineToggle" class="da-btn da-btn-outline da-btn-sm" aria-pressed="false">
+                    Uploaded by Me
+                </button>
+
+                <label for="docStatusFilter" class="sr-only">Filter by status</label>
+                <select id="docStatusFilter" class="da-status-select">
+                    <option value="all">All Statuses</option>
+                    <option value="published">Published</option>
+                    <option value="draft">Draft</option>
+                </select>
+            </div>
         </div>
 
         <div class="da-pills" role="tablist" aria-label="Document Categories">
@@ -39,15 +54,15 @@
         </div>
     </div>
 
-    {{-- Responsive Documents Table --}}
-    <div class="da-card">
+    {{-- Responsive Documents Table (No "Shared With" here — shown on View) --}}
+    <div class="da-card da-table-card">
         <div class="da-table-wrap">
             <table class="da-table" id="documentsTable">
                 <thead>
                     <tr>
-                        <th>Document &amp; Attachments</th>
-                        <th>Category</th>
-                        <th>Shared With</th>
+                        <th>Document</th>
+                        <th>Category &amp; Status</th>
+                        <th>Files</th>
                         <th>Uploader &amp; Date</th>
                         <th>Actions</th>
                     </tr>
@@ -56,74 +71,81 @@
                     @forelse($documents as $doc)
                         @php
                             $files = collect($doc->files ?? []);
-                            $audience = $doc->audience_labels ?? ['Company-Wide'];
+                            $isMine = (int) ($doc->uploader_id ?? 0) === (int) ($currentUserId ?? 1);
+                            $status = strtolower($doc->status ?? 'published');
                             $searchMeta = strtolower(
                                 $doc->title . ' ' .
                                 ($doc->uploader->name ?? '') . ' ' .
-                                $files->pluck('name')->implode(' ') . ' ' .
-                                implode(' ', $audience)
+                                $files->pluck('name')->implode(' ')
                             );
                         @endphp
                         <tr data-title="{{ $doc->title }}"
-                            data-uploader="{{ $doc->uploader->name ?? 'System' }}"
                             data-search="{{ $searchMeta }}"
-                            data-category="{{ strtolower($doc->category->name ?? $doc->category ?? '') }}">
+                            data-category="{{ strtolower($doc->category->name ?? $doc->category ?? '') }}"
+                            data-status="{{ $status }}"
+                            data-mine="{{ $isMine ? '1' : '0' }}">
                             <td>
-                                <div class="da-doc-title-row">
-                                    <strong>{{ $doc->title }}</strong>
-                                    <span class="da-file-count">{{ $files->count() }} {{ \Illuminate\Support\Str::plural('file', $files->count()) }} &bull; {{ $doc->total_size ?? '0 MB' }}</span>
-                                </div>
+                                <a href="{{ route('documents.show', $doc->id) }}" class="da-doc-title-link">
+                                    {{ $doc->title }}
+                                </a>
                                 @if(!empty($doc->description))
-                                    <p class="da-doc-desc">{{ \Illuminate\Support\Str::limit($doc->description, 90) }}</p>
+                                    <p class="da-doc-desc">{{ \Illuminate\Support\Str::limit($doc->description, 80) }}</p>
                                 @endif
-
-                                {{-- Individual Attached Files --}}
-                                <ul class="da-file-list">
-                                    @foreach($files as $file)
-                                        @php
-                                            $ext = strtolower($file->file_type ?? pathinfo($file->name ?? '', PATHINFO_EXTENSION));
-                                            $badgeClass = in_array($ext, ['pdf', 'docx', 'xlsx', 'pptx', 'png', 'jpg'])
-                                                ? 'da-badge-' . $ext
-                                                : 'da-badge-default';
-                                        @endphp
-                                        <li class="da-file-item">
-                                            <span class="da-badge {{ $badgeClass }}">{{ strtoupper($ext ?: 'FILE') }}</span>
-                                            <a href="{{ route('documents.download', [$doc->id, $file->id]) }}"
-                                               class="da-file-link"
-                                               title="Download {{ $file->name }}">
-                                                {{ $file->name }}
-                                            </a>
-                                            <span class="da-file-size">({{ $file->formatted_size }})</span>
-                                        </li>
-                                    @endforeach
-                                </ul>
                             </td>
                             <td>
-                                <span class="da-cat-chip">{{ $doc->category->name ?? $doc->category ?? 'General' }}</span>
-                            </td>
-                            <td>
-                                <div class="da-audience-wrap">
-                                    @foreach($audience as $label)
-                                        @php
-                                            $audClass = str_starts_with($label, 'Role:')
-                                                ? 'da-aud-role'
-                                                : (str_starts_with($label, 'Staff:')
-                                                    ? 'da-aud-staff'
-                                                    : (str_starts_with($label, 'Dept:') ? 'da-aud-dept' : 'da-aud-all'));
-                                        @endphp
-                                        <span class="da-aud-pill {{ $audClass }}">{{ $label }}</span>
-                                    @endforeach
+                                <div class="da-meta-badges">
+                                    <span class="da-cat-chip">{{ $doc->category->name ?? $doc->category ?? 'General' }}</span>
+                                    <span class="da-status-badge da-status-{{ $status }}">{{ ucfirst($status) }}</span>
                                 </div>
                             </td>
                             <td>
-                                <div class="da-uploader-name">{{ $doc->uploader->name ?? 'Unknown' }}</div>
+                                {{-- Clickable Files Dropdown --}}
+                                <div class="da-files-dropdown">
+                                    <button type="button"
+                                            class="da-btn da-btn-outline da-btn-sm da-files-trigger"
+                                            data-files-toggle="doc-files-{{ $doc->id }}"
+                                            aria-expanded="false"
+                                            aria-haspopup="true">
+                                        Files ({{ $files->count() }}) &#9662;
+                                    </button>
+
+                                    <div id="doc-files-{{ $doc->id }}" class="da-files-menu" data-files-menu>
+                                        <div class="da-files-menu-header">
+                                            {{ $files->count() }} {{ \Illuminate\Support\Str::plural('attachment', $files->count()) }} &bull; {{ $doc->total_size ?? '0 MB' }}
+                                        </div>
+                                        <ul class="da-files-menu-list">
+                                            @foreach($files as $file)
+                                                @php
+                                                    $ext = strtolower($file->file_type ?? pathinfo($file->name ?? '', PATHINFO_EXTENSION));
+                                                    $badgeClass = in_array($ext, ['pdf', 'docx', 'xlsx', 'pptx', 'png', 'jpg'])
+                                                        ? 'da-badge-' . $ext
+                                                        : 'da-badge-default';
+                                                @endphp
+                                                <li>
+                                                    <a href="{{ route('documents.download', [$doc->id, $file->id]) }}" class="da-files-menu-item">
+                                                        <span class="da-badge {{ $badgeClass }}">{{ strtoupper($ext ?: 'FILE') }}</span>
+                                                        <span class="da-files-menu-name">{{ $file->name }}</span>
+                                                        <span class="da-files-menu-size">{{ $file->formatted_size }}</span>
+                                                    </a>
+                                                </li>
+                                            @endforeach
+                                        </ul>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="da-uploader-name">
+                                    {{ $doc->uploader->name ?? 'Unknown' }}
+                                    @if($isMine)
+                                        <span class="da-you-tag">You</span>
+                                    @endif
+                                </div>
                                 <div class="da-upload-date">{{ optional($doc->created_at)->format('M d, Y') }}</div>
                             </td>
                             <td>
                                 <div class="da-action-group">
-                                    <a href="{{ route('documents.download', $doc->id) }}"
-                                       class="da-btn da-btn-outline da-btn-sm">Download</a>
-
+                                    <a href="{{ route('documents.show', $doc->id) }}" class="da-btn da-btn-primary da-btn-sm">View</a>
+                                    <a href="{{ route('documents.edit', $doc->id) }}" class="da-btn da-btn-outline da-btn-sm">Edit</a>
                                     <button type="button"
                                             class="da-btn da-btn-danger da-btn-sm"
                                             data-delete-url="{{ route('documents.destroy', $doc->id) }}"

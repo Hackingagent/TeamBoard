@@ -42,6 +42,19 @@ document.addEventListener('DOMContentLoaded', function () {
                 hasError = true;
             }
 
+            var audErr = form.querySelector('[data-aud-error]');
+            var scope = form.querySelector('input[name="share_scope"]:checked');
+            if (audErr) audErr.textContent = '';
+            if (scope && scope.value === 'targeted') {
+                var anyTarget = form.querySelectorAll(
+                    'input[name="department_ids[]"]:checked, input[name="roles[]"]:checked, input[name="staff_ids[]"]:checked'
+                ).length > 0;
+                if (!anyTarget) {
+                    if (audErr) audErr.textContent = 'Check at least one audience section and select a target.';
+                    hasError = true;
+                }
+            }
+
             if (hasError) event.preventDefault();
         });
     }

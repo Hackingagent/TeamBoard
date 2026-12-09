@@ -59,6 +59,10 @@ Route::prefix('documents')->name('documents.')->group(function () {
     Route::get('/', [DocumentController::class, 'index'])->name('index');
     Route::get('/create', [DocumentController::class, 'create'])->name('create');
     Route::post('/', [DocumentController::class, 'store'])->name('store');
+    Route::get('/{id}', [DocumentController::class, 'show'])->name('show');
+    Route::get('/{id}/edit', [DocumentController::class, 'edit'])->name('edit');
+    Route::put('/{id}', [DocumentController::class, 'update'])->name('update');
     Route::get('/{id}/download/{fileId?}', [DocumentController::class, 'download'])->name('download');
+    Route::delete('/{id}/files/{fileId}', [DocumentController::class, 'destroyFile'])->name('files.destroy');
     Route::delete('/{id}', [DocumentController::class, 'destroy'])->name('destroy');
 });

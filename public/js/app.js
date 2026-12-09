@@ -105,6 +105,51 @@
                 }
             });
         });
+
+        // 4. Shared Audience Selector (<x-audience-selector>) checkbox-revealed sections
+        document.querySelectorAll('[data-audience-widget]').forEach(function (widget) {
+            var scopeRadios = widget.querySelectorAll('[data-aud-scope]');
+            var targetedPanel = widget.querySelector('[data-aud-targeted]');
+            var sectionToggles = widget.querySelectorAll('[data-aud-section-toggle]');
+            var staffSearch = widget.querySelector('[data-aud-staff-search]');
+
+            function syncScope() {
+                var checked = widget.querySelector('[data-aud-scope]:checked');
+                if (targetedPanel) {
+                    targetedPanel.hidden = !checked || checked.value !== 'targeted';
+                }
+            }
+
+            scopeRadios.forEach(function (radio) {
+                radio.addEventListener('change', syncScope);
+            });
+            syncScope();
+
+            sectionToggles.forEach(function (toggle) {
+                var key = toggle.getAttribute('data-aud-section-toggle');
+                var body = widget.querySelector('[data-aud-section-body="' + key + '"]');
+                if (!body) return;
+
+                toggle.addEventListener('change', function () {
+                    body.hidden = !toggle.checked;
+                    if (!toggle.checked) {
+                        body.querySelectorAll('input[type="checkbox"]').forEach(function (cb) {
+                            cb.checked = false;
+                        });
+                    }
+                });
+            });
+
+            if (staffSearch) {
+                staffSearch.addEventListener('input', function () {
+                    var q = staffSearch.value.trim().toLowerCase();
+                    widget.querySelectorAll('[data-aud-staff-item]').forEach(function (item) {
+                        var txt = item.getAttribute('data-aud-staff-item') || '';
+                        item.style.display = !q || txt.includes(q) ? '' : 'none';
+                    });
+                });
+            }
+        });
     });
 })();
 

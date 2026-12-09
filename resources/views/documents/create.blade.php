@@ -11,7 +11,7 @@
     <div class="da-header">
         <div>
             <h1 class="da-title">Upload Shared Document</h1>
-            <p class="text-muted" style="margin: 4px 0 0;">Attach one or multiple files and choose which departments, roles, or staff can access them.</p>
+            <p class="text-muted" style="margin: 4px 0 0;">Attach one or multiple files, set Draft or Published status, and choose who can view it.</p>
         </div>
         <a href="{{ route('documents.index') }}" class="da-btn da-btn-outline">&larr; Back to Library</a>
     </div>
@@ -25,27 +25,24 @@
                   novalidate>
                 @csrf
 
-                <div class="da-two-col">
-                    <div class="da-form-group">
-                        <label for="title" class="da-label">Document Title *</label>
-                        <input type="text"
-                               id="title"
-                               name="title"
-                               class="da-input"
-                               value="{{ old('title') }}"
-                               placeholder="e.g. Q4 Departmental Policy Pack"
-                               required>
-                        <div class="da-error-text" id="titleError">@error('title') {{ $message }} @enderror</div>
-                    </div>
+                <div class="da-form-group">
+                    <label for="title" class="da-label">Document Title *</label>
+                    <input type="text"
+                           id="title"
+                           name="title"
+                           class="da-input"
+                           value="{{ old('title') }}"
+                           placeholder="e.g. Q4 Departmental Policy Pack"
+                           required>
+                    <div class="da-error-text" id="titleError">@error('title') {{ $message }} @enderror</div>
+                </div>
 
+                <div class="da-two-col">
                     <div class="da-form-group">
                         <label for="category" class="da-label">Category *</label>
                         <select id="category" name="category" class="da-select" required>
                             <option value="">-- Select Category --</option>
-                            @php
-                                $formCategories = $categories ?? ['Policies', 'Forms', 'Handbooks', 'Reports', 'Templates'];
-                            @endphp
-                            @foreach($formCategories as $cat)
+                            @foreach($categories as $cat)
                                 @php $label = is_object($cat) ? $cat->name : $cat; @endphp
                                 <option value="{{ $label }}" {{ old('category') == $label ? 'selected' : '' }}>
                                     {{ $label }}
@@ -53,6 +50,17 @@
                             @endforeach
                         </select>
                         <div class="da-error-text" id="categoryError">@error('category') {{ $message }} @enderror</div>
+                    </div>
+
+                    <div class="da-form-group">
+                        <label for="status" class="da-label">Status *</label>
+                        <select id="status" name="status" class="da-select" required>
+                            <option value="published" {{ old('status', 'published') === 'published' ? 'selected' : '' }}>Published</option>
+                            <option value="draft" {{ old('status') === 'draft' ? 'selected' : '' }}>Draft</option>
+                        </select>
+                        @error('status')
+                            <div class="da-error-text">{{ $message }}</div>
+                        @enderror
                     </div>
                 </div>
 
@@ -68,76 +76,12 @@
                     @enderror
                 </div>
 
-                {{-- Target Audience / Sharing Controls --}}
-                <fieldset class="da-share-box">
-                    <legend class="da-label">Share With (Target Audience) *</legend>
-
-                    <div class="da-scope-options">
-                        <label class="da-scope-card">
-                            <input type="radio" name="share_scope" value="all" {{ old('share_scope', 'all') === 'all' ? 'checked' : '' }}>
-                            <span>
-                                <strong>Everyone (Company-Wide)</strong>
-                                <small>Visible to all authenticated employees</small>
-                            </span>
-                        </label>
-                        <label class="da-scope-card">
-                            <input type="radio" name="share_scope" value="targeted" {{ old('share_scope') === 'targeted' ? 'checked' : '' }}>
-                            <span>
-                                <strong>Specific Departments, Roles, or Staff</strong>
-                                <small>Restrict visibility to selected groups or people</small>
-                            </span>
-                        </label>
-                    </div>
-
-                    <div id="targetedSharePanel" class="da-targeted-panel" {{ old('share_scope') === 'targeted' ? '' : 'hidden' }}>
-                        {{-- Departments --}}
-                        <div class="da-target-section">
-                            <p class="da-target-heading">Share with Departments</p>
-                            <div class="da-check-grid">
-                                @foreach($departments as $dept)
-                                    <label class="da-check-pill">
-                                        <input type="checkbox" name="department_ids[]" value="{{ $dept->id }}"
-                                               {{ in_array($dept->id, old('department_ids', [])) ? 'checked' : '' }}>
-                                        <span>{{ $dept->name }} ({{ $dept->code }})</span>
-                                    </label>
-                                @endforeach
-                            </div>
-                        </div>
-
-                        {{-- Roles --}}
-                        <div class="da-target-section">
-                            <p class="da-target-heading">Share with Roles</p>
-                            <div class="da-check-grid">
-                                @foreach($roles as $roleKey => $roleLabel)
-                                    <label class="da-check-pill">
-                                        <input type="checkbox" name="roles[]" value="{{ $roleKey }}"
-                                               {{ in_array($roleKey, old('roles', [])) ? 'checked' : '' }}>
-                                        <span>{{ $roleLabel }}</span>
-                                    </label>
-                                @endforeach
-                            </div>
-                        </div>
-
-                        {{-- Specific Staff --}}
-                        <div class="da-target-section">
-                            <div class="da-staff-header">
-                                <p class="da-target-heading">Share with Specific Staff</p>
-                                <input type="search" id="shareStaffSearch" class="da-input da-staff-search" placeholder="Filter staff...">
-                            </div>
-                            <div class="da-staff-picker" id="shareStaffList">
-                                @foreach($staff as $person)
-                                    <label class="da-check-pill" data-share-staff="{{ strtolower($person->name . ' ' . $person->job_title) }}">
-                                        <input type="checkbox" name="staff_ids[]" value="{{ $person->id }}"
-                                               {{ in_array($person->id, old('staff_ids', [])) ? 'checked' : '' }}>
-                                        <span>{{ $person->name }} <small>({{ $person->job_title }})</small></span>
-                                    </label>
-                                @endforeach
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="da-error-text" id="shareError">@error('share_scope') {{ $message }} @enderror</div>
-                </fieldset>
+                {{-- Checkbox-Revealed Target Audience Selector --}}
+                <x-audience-selector
+                    :departments="$departments"
+                    :roles="$roles"
+                    :staff="$staff"
+                    legend="Share Document With (Target Audience) *" />
 
                 {{-- Multi-File Drag & Drop Dropzone --}}
                 <div class="da-form-group" style="margin-top: 1.15rem;">
@@ -156,7 +100,6 @@
                            multiple
                            style="display: none;">
 
-                    {{-- Selected Files List --}}
                     <ul id="selectedFilesList" class="da-selected-files" aria-live="polite"></ul>
 
                     <div id="fileError" class="da-error-text">
@@ -167,7 +110,7 @@
 
                 <div style="display: flex; justify-content: flex-end; gap: 0.75rem;">
                     <a href="{{ route('documents.index') }}" class="da-btn da-btn-outline">Cancel</a>
-                    <button type="submit" class="da-btn da-btn-primary">Upload &amp; Share Document</button>
+                    <button type="submit" class="da-btn da-btn-primary">Save Document</button>
                 </div>
             </form>
         </div>

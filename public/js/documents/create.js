@@ -10,7 +10,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var fileInput = document.getElementById('documentFileInput');
     var fileListEl = document.getElementById('selectedFilesList');
     var errorEl = document.getElementById('fileError');
-    var shareErrorEl = document.getElementById('shareError');
+    var shareErrorEl = form ? form.querySelector('[data-aud-error]') : null;
     var targetedPanel = document.getElementById('targetedSharePanel');
     var scopeRadios = document.querySelectorAll('input[name="share_scope"]');
     var staffSearch = document.getElementById('shareStaffSearch');

@@ -9,6 +9,8 @@
 @section('content')
     @php
         $priorityVariant = $announcement->priority === 'urgent' ? 'danger' : ($announcement->priority === 'high' ? 'warning' : 'neutral');
+        $status = strtolower($announcement->status ?? 'published');
+        $audience = $announcement->audience_labels ?? ['Company-Wide'];
     @endphp
 
     <a href="{{ route('announcements.index') }}" class="ann-show-back">&larr; Back to Announcements</a>
@@ -19,9 +21,9 @@
                 @if ($announcement->is_pinned)
                     <x-badge variant="brand">Pinned</x-badge>
                 @endif
+                <x-badge :variant="$status === 'draft' ? 'warning' : 'success'">{{ ucfirst($status) }}</x-badge>
                 <x-badge :variant="$priorityVariant">{{ ucfirst($announcement->priority) }} Priority</x-badge>
                 <x-badge variant="brand">{{ $announcement->category }}</x-badge>
-                <x-badge variant="neutral">{{ $announcement->department->name ?? 'Company-Wide' }}</x-badge>
             </div>
 
             <h1 class="ann-show-title">{{ $announcement->title }}</h1>
@@ -50,6 +52,21 @@
                     <p>{{ $paragraph }}</p>
                 @endif
             @endforeach
+        </div>
+
+        {{-- Target Audience / Sent To (Shown on View) --}}
+        <div class="ann-show-audience">
+            <span class="ann-show-audience-label">Sent To:</span>
+            <div class="ann-show-badges" style="margin-bottom: 0;">
+                @foreach ($audience as $label)
+                    @php
+                        $audVariant = str_starts_with($label, 'Role:')
+                            ? 'warning'
+                            : (str_starts_with($label, 'Dept:') ? 'brand' : (str_starts_with($label, 'Staff:') ? 'neutral' : 'success'));
+                    @endphp
+                    <x-badge :variant="$audVariant">{{ $label }}</x-badge>
+                @endforeach
+            </div>
         </div>
 
         <footer class="ann-show-footer">

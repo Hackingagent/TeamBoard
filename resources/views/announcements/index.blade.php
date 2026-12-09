@@ -9,7 +9,7 @@
 @section('content')
     <x-page-header
         title="Announcements"
-        subtitle="Company-wide notices, department updates, and pinned alerts.">
+        subtitle="Company-wide notices, targeted alerts, and drafts.">
         <x-slot:actions>
             <a href="{{ route('announcements.create') }}" class="btn btn-primary">+ Post Announcement</a>
         </x-slot:actions>
@@ -23,14 +23,16 @@
                 <input type="search" id="annSearchInput" class="form-control" placeholder="Search notices by title, content, or author...">
             </div>
 
-            <div class="ann-dept-wrap">
-                <label for="annDeptFilter" class="sr-only">Filter by department</label>
-                <select id="annDeptFilter" class="form-control">
-                    <option value="all">All departments</option>
-                    <option value="company">Company-Wide</option>
-                    @foreach ($departments as $dept)
-                        <option value="{{ $dept->id }}">{{ $dept->name }}</option>
-                    @endforeach
+            <div class="ann-controls-right">
+                <button type="button" id="annMineToggle" class="btn btn-secondary ann-mine-btn" aria-pressed="false">
+                    Posted by Me
+                </button>
+
+                <label for="annStatusFilter" class="sr-only">Filter by status</label>
+                <select id="annStatusFilter" class="form-control ann-select-sm">
+                    <option value="all">All Statuses</option>
+                    <option value="published">Published</option>
+                    <option value="draft">Draft</option>
                 </select>
             </div>
         </div>
@@ -51,18 +53,21 @@
                 @foreach ($pinnedAnnouncements as $notice)
                     @php
                         $priorityVariant = $notice->priority === 'urgent' ? 'danger' : ($notice->priority === 'high' ? 'warning' : 'brand');
+                        $status = strtolower($notice->status ?? 'published');
+                        $isMine = (int) ($notice->author_id ?? 0) === (int) ($currentUserId ?? 1);
                         $searchBlob = strtolower($notice->title . ' ' . $notice->body . ' ' . ($notice->author->name ?? '') . ' ' . $notice->category);
                     @endphp
                     <article class="card ann-card ann-card-pinned ann-priority-{{ $notice->priority }}"
                              data-ann-item
                              data-ann-cat="{{ strtolower($notice->category) }}"
-                             data-ann-dept="{{ $notice->department_id ?? 'company' }}"
+                             data-ann-status="{{ $status }}"
+                             data-ann-mine="{{ $isMine ? '1' : '0' }}"
                              data-ann-search="{{ $searchBlob }}">
                         <div class="ann-card-badges">
                             <x-badge variant="brand">Pinned</x-badge>
                             <x-badge :variant="$priorityVariant">{{ ucfirst($notice->priority) }}</x-badge>
                             <x-badge variant="neutral">{{ $notice->category }}</x-badge>
-                            <x-badge variant="neutral">{{ $notice->department->name ?? 'Company-Wide' }}</x-badge>
+                            <x-badge :variant="$status === 'draft' ? 'warning' : 'success'">{{ ucfirst($status) }}</x-badge>
                         </div>
 
                         <h3 class="ann-card-title">
@@ -73,10 +78,11 @@
 
                         <div class="ann-card-footer">
                             <span class="ann-meta">
-                                By <strong>{{ $notice->author->name ?? 'Staff' }}</strong> &bull;
-                                {{ optional($notice->created_at)->format('M d, Y') }}
+                                By <strong>{{ $notice->author->name ?? 'Staff' }}</strong>
+                                @if ($isMine) <span class="ann-you-tag">You</span> @endif
+                                &bull; {{ optional($notice->created_at)->format('M d, Y') }}
                             </span>
-                            <a href="{{ route('announcements.show', $notice->id) }}" class="ann-read-more">Read more &rarr;</a>
+                            <a href="{{ route('announcements.show', $notice->id) }}" class="ann-read-more">View notice &rarr;</a>
                         </div>
                     </article>
                 @endforeach
@@ -84,24 +90,27 @@
         </section>
     @endif
 
-    {{-- Regular Notice Feed --}}
+    {{-- Regular & Draft Notice Feed --}}
     <section class="ann-section" aria-labelledby="feed-heading">
-        <h2 id="feed-heading" class="ann-section-heading">Recent Notices</h2>
+        <h2 id="feed-heading" class="ann-section-heading">All Notices</h2>
         <div class="ann-feed-list" id="announcementsFeed">
             @forelse ($announcements as $notice)
                 @php
                     $priorityVariant = $notice->priority === 'urgent' ? 'danger' : ($notice->priority === 'high' ? 'warning' : 'neutral');
+                    $status = strtolower($notice->status ?? 'published');
+                    $isMine = (int) ($notice->author_id ?? 0) === (int) ($currentUserId ?? 1);
                     $searchBlob = strtolower($notice->title . ' ' . $notice->body . ' ' . ($notice->author->name ?? '') . ' ' . $notice->category);
                 @endphp
                 <article class="card ann-card ann-priority-{{ $notice->priority }}"
                          data-ann-item
                          data-ann-cat="{{ strtolower($notice->category) }}"
-                         data-ann-dept="{{ $notice->department_id ?? 'company' }}"
+                         data-ann-status="{{ $status }}"
+                         data-ann-mine="{{ $isMine ? '1' : '0' }}"
                          data-ann-search="{{ $searchBlob }}">
                     <div class="ann-card-badges">
                         <x-badge :variant="$priorityVariant">{{ ucfirst($notice->priority) }}</x-badge>
                         <x-badge variant="brand">{{ $notice->category }}</x-badge>
-                        <x-badge variant="neutral">{{ $notice->department->name ?? 'Company-Wide' }}</x-badge>
+                        <x-badge :variant="$status === 'draft' ? 'warning' : 'success'">{{ ucfirst($status) }}</x-badge>
                     </div>
 
                     <h3 class="ann-card-title">
@@ -112,11 +121,12 @@
 
                     <div class="ann-card-footer">
                         <span class="ann-meta">
-                            By <strong>{{ $notice->author->name ?? 'Staff' }}</strong> &bull;
-                            {{ optional($notice->created_at)->format('M d, Y') }} &bull;
-                            {{ $notice->acknowledged_count ?? 0 }} acknowledged
+                            By <strong>{{ $notice->author->name ?? 'Staff' }}</strong>
+                            @if ($isMine) <span class="ann-you-tag">You</span> @endif
+                            &bull; {{ optional($notice->created_at)->format('M d, Y') }}
+                            &bull; {{ $notice->acknowledged_count ?? 0 }} acknowledged
                         </span>
-                        <a href="{{ route('announcements.show', $notice->id) }}" class="ann-read-more">Read more &rarr;</a>
+                        <a href="{{ route('announcements.show', $notice->id) }}" class="ann-read-more">View notice &rarr;</a>
                     </div>
                 </article>
             @empty

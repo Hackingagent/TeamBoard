@@ -82,14 +82,10 @@ class Announcement extends Model
     }
 
     /**
-     * Scope announcements visible to a given user (Row-Level Security).
+     * Scope announcements visible strictly to the author and the concerned target audience.
      */
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
-        if ($user->isAdmin()) {
-            return $query;
-        }
-
         $deptIds = $user->department_ids;
         $roleIds = $user->role_ids;
 
@@ -114,7 +110,7 @@ class Announcement extends Model
 
     public function isVisibleTo(User $user): bool
     {
-        if ($user->isAdmin() || (int) $this->author_id === (int) $user->id) {
+        if ((int) $this->author_id === (int) $user->id) {
             return true;
         }
 
@@ -139,9 +135,12 @@ class Announcement extends Model
         return count(array_intersect($this->roles, $user->role_slugs)) > 0;
     }
 
+    /**
+     * Only the staff member who posted the announcement can edit or delete it.
+     */
     public function canBeManagedBy(User $user): bool
     {
-        return $user->isAdmin() || (int) $this->author_id === (int) $user->id;
+        return (int) $this->author_id === (int) $user->id;
     }
 
     public function getDepartmentIdsAttribute(): array

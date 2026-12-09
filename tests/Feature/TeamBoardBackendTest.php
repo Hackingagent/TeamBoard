@@ -269,6 +269,25 @@ class TeamBoardBackendTest extends TestCase
         $this->assertSame($originalName, $employee->name);
         $this->assertSame('+237 670 000 999', $employee->phone);
         $this->assertSame('Updated bio text.', $employee->bio);
+
+        // Even another Admin cannot view an unrelated targeted announcement or delete someone else's document
+        $secondAdmin = User::factory()->create();
+        $secondAdmin->syncRoleSlugs(['admin']);
+
+        $privateNotice = Announcement::create([
+            'title' => 'Private HR Memo',
+            'body' => 'Confidential HR memo intended strictly for one specific staff member.',
+            'category' => 'HR',
+            'status' => 'published',
+            'priority' => 'normal',
+            'author_id' => $employee->id,
+            'share_scope' => 'targeted',
+        ]);
+        $privateNotice->syncTargets([], [], [$employee->id]);
+
+        $this->actingAs($secondAdmin)->get(route('announcements.show', $privateNotice->id))->assertForbidden();
+        $this->actingAs($secondAdmin)->delete(route('announcements.destroy', $privateNotice->id))->assertForbidden();
+        $this->actingAs($secondAdmin)->delete(route('documents.destroy', $publicDoc->id))->assertForbidden();
     }
 }
 

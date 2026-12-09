@@ -1,9 +1,16 @@
 <?php
 
+use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\AnnouncementController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\DirectoryController;
 use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\ProfileController;
+use App\Models\Announcement;
+use App\Models\Department;
+use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -12,18 +19,23 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 */
 
-// Dashboard (Frontend Member 1)
-Route::view('/', 'dashboard.index')->name('dashboard');
+// Dashboard
+Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
 
-// Authentication & Profile (Frontend Member 1)
-Route::view('/login', 'auth.login')->name('login');
-Route::view('/register', 'auth.register')->name('register');
-Route::post('/logout', function () {
-    return redirect()->route('login')->with('info', 'Signed out.');
-})->name('logout');
-Route::view('/profile', 'profile.show')->name('profile.show');
+// Authentication & First-Time Sign-In (Email or Unique Username)
+Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
+Route::post('/login', [AuthController::class, 'login']);
+Route::get('/first-signin', [AuthController::class, 'showFirstSignIn'])->name('first-signin.show');
+Route::post('/first-signin', [AuthController::class, 'completeFirstSignIn'])->name('first-signin.complete');
+Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
+Route::post('/register', [AuthController::class, 'register']);
+Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
-// Employee Directory & Staff/Admin Management (Frontend Member 2)
+// User Profile
+Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
+Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+
+// Employee Directory & Staff/Admin Management
 Route::prefix('directory')->name('directory.')->group(function () {
     Route::get('/', [DirectoryController::class, 'index'])->name('index');
     Route::post('/', [DirectoryController::class, 'store'])->name('store');
@@ -42,7 +54,7 @@ Route::prefix('departments')->name('departments.')->group(function () {
     Route::delete('/{id}/members/{userId}', [DepartmentController::class, 'removeMember'])->name('members.remove');
 });
 
-// Announcements / Notice Board (Frontend Member 3)
+// Announcements / Notice Board
 Route::prefix('announcements')->name('announcements.')->group(function () {
     Route::get('/', [AnnouncementController::class, 'index'])->name('index');
     Route::get('/create', [AnnouncementController::class, 'create'])->name('create');
@@ -54,7 +66,7 @@ Route::prefix('announcements')->name('announcements.')->group(function () {
     Route::post('/{id}/acknowledge', [AnnouncementController::class, 'acknowledge'])->name('acknowledge');
 });
 
-// Shared Documents (Frontend Member 4)
+// Shared Documents (Multi-File + Targeted Sharing + Draft/Published)
 Route::prefix('documents')->name('documents.')->group(function () {
     Route::get('/', [DocumentController::class, 'index'])->name('index');
     Route::get('/create', [DocumentController::class, 'create'])->name('create');
@@ -65,4 +77,38 @@ Route::prefix('documents')->name('documents.')->group(function () {
     Route::get('/{id}/download/{fileId?}', [DocumentController::class, 'download'])->name('download');
     Route::delete('/{id}/files/{fileId}', [DocumentController::class, 'destroyFile'])->name('files.destroy');
     Route::delete('/{id}', [DocumentController::class, 'destroy'])->name('destroy');
+});
+
+// System Activity Logs (Audit Trail)
+Route::get('/activity-logs', [ActivityLogController::class, 'index'])->name('activity.index');
+
+/*
+|--------------------------------------------------------------------------
+| TeamBoard JSON API Endpoints (Course Week 11 — Enterprise Integration)
+|--------------------------------------------------------------------------
+*/
+Route::prefix('api/v1')->group(function () {
+    Route::get('/health', fn () => response()->json([
+        'status' => 'ok',
+        'app' => config('app.name', 'TeamBoard'),
+        'timestamp' => now()->toIso8601String(),
+    ]));
+
+    Route::get('/departments', fn () => response()->json([
+        'data' => Department::withCount('users')->orderBy('name')->get(),
+    ]));
+
+    Route::get('/directory', fn () => response()->json([
+        'data' => User::with('departments:id,name,code')
+            ->orderBy('name')
+            ->get(['id', 'name', 'username', 'email', 'job_title', 'roles', 'phone', 'office_location']),
+    ]));
+
+    Route::get('/announcements', fn () => response()->json([
+        'data' => Announcement::with('author:id,name,username')
+            ->where('status', 'published')
+            ->latest()
+            ->take(20)
+            ->get(),
+    ]));
 });

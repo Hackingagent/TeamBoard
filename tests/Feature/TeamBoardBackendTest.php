@@ -1,0 +1,183 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Mail\AnnouncementPublishedMail;
+use App\Mail\DocumentSharedMail;
+use App\Mail\StaffInviteMail;
+use App\Models\ActivityLog;
+use App\Models\Announcement;
+use App\Models\Department;
+use App\Models\Document;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class TeamBoardBackendTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_adding_staff_generates_unique_username_sends_invite_code_and_allows_first_signin(): void
+    {
+        Mail::fake();
+        $this->seed();
+
+        $admin = User::where('username', 'TB-NT001')->firstOrFail();
+        $eng = Department::where('code', 'ENG')->firstOrFail();
+        $it = Department::where('code', 'IT')->firstOrFail();
+
+        $response = $this->actingAs($admin)->post(route('directory.store'), [
+            'name' => 'Paul Ndifor',
+            'email' => 'paul.ndifor@teamboard.local',
+            'job_title' => 'Security Architect',
+            'roles' => ['admin', 'it_support'],
+            'departments' => [$eng->id, $it->id],
+        ]);
+
+        $response->assertRedirect(route('directory.index'));
+
+        $newStaff = User::where('email', 'paul.ndifor@teamboard.local')->firstOrFail();
+        $this->assertStringStartsWith('TB-PN', $newStaff->username);
+        $this->assertTrue($newStaff->must_set_password);
+        $this->assertEqualsCanonicalizing(['admin', 'it_support'], $newStaff->roles);
+        $this->assertCount(2, $newStaff->departments);
+
+        $capturedCode = null;
+        Mail::assertSent(StaffInviteMail::class, function (StaffInviteMail $mail) use ($newStaff, &$capturedCode): bool {
+            $capturedCode = $mail->plainCode;
+
+            return $mail->hasTo($newStaff->email) && strlen($mail->plainCode) === 8;
+        });
+
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'staff.created',
+            'subject_id' => $newStaff->id,
+        ]);
+
+        // Complete first-time sign-in using unique username + invite code
+        $this->post(route('logout'));
+
+        $this->post(route('first-signin.complete'), [
+            'login' => $newStaff->username,
+            'code' => $capturedCode,
+            'password' => 'MySecurePass!2026',
+            'password_confirmation' => 'MySecurePass!2026',
+        ])->assertRedirect(route('dashboard'));
+
+        $newStaff->refresh();
+        $this->assertFalse($newStaff->must_set_password);
+        $this->assertAuthenticatedAs($newStaff);
+
+        // Sign out and sign back in using unique username
+        $this->post(route('logout'));
+        $this->post(route('login'), [
+            'email' => $newStaff->username,
+            'password' => 'MySecurePass!2026',
+        ])->assertRedirect(route('dashboard'));
+        $this->assertAuthenticatedAs($newStaff);
+    }
+
+    public function test_uploading_multi_file_document_notifies_only_targeted_recipients_and_supports_updates(): void
+    {
+        Mail::fake();
+        Storage::fake('local');
+        $this->seed();
+
+        $uploader = User::where('username', 'TB-NT001')->firstOrFail();
+        $financeDept = Department::where('code', 'FIN')->firstOrFail();
+        $financeMember = User::where('username', 'TB-AW001')->firstOrFail();
+        $engOnlyMember = User::where('username', 'TB-TR001')->firstOrFail();
+
+        // 1. Draft document sends ZERO emails
+        $this->actingAs($uploader)->post(route('documents.store'), [
+            'title' => 'Draft Finance Spec',
+            'category' => 'Reports',
+            'status' => 'draft',
+            'share_scope' => 'targeted',
+            'department_ids' => [$financeDept->id],
+            'documents' => [
+                UploadedFile::fake()->create('spec.pdf', 120, 'application/pdf'),
+            ],
+        ])->assertRedirect(route('documents.index'));
+
+        Mail::assertNothingSent();
+
+        // 2. Published multi-file document emails Finance members, NOT Engineering-only members
+        $this->actingAs($uploader)->post(route('documents.store'), [
+            'title' => 'Q4 Audit Bundle',
+            'category' => 'Reports',
+            'status' => 'published',
+            'share_scope' => 'targeted',
+            'department_ids' => [$financeDept->id],
+            'documents' => [
+                UploadedFile::fake()->create('audit-report.pdf', 200, 'application/pdf'),
+                UploadedFile::fake()->create('numbers.xlsx', 150, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
+            ],
+        ])->assertRedirect(route('documents.index'));
+
+        $doc = Document::where('title', 'Q4 Audit Bundle')->with('files')->firstOrFail();
+        $this->assertCount(2, $doc->files);
+
+        Mail::assertSent(DocumentSharedMail::class, fn ($mail) => $mail->hasTo($financeMember->email));
+        Mail::assertNotSent(DocumentSharedMail::class, fn ($mail) => $mail->hasTo($engOnlyMember->email));
+
+        // 3. Update document: remove 1 file, add 1 new file, rename title
+        $fileToRemove = $doc->files->first();
+        $this->actingAs($uploader)->put(route('documents.update', $doc->id), [
+            'title' => 'Q4 Audit Bundle (Revised)',
+            'category' => 'Reports',
+            'status' => 'published',
+            'share_scope' => 'targeted',
+            'department_ids' => [$financeDept->id],
+            'remove_file_ids' => [$fileToRemove->id],
+            'documents' => [
+                UploadedFile::fake()->create('appendix.docx', 90),
+            ],
+        ])->assertRedirect(route('documents.show', $doc->id));
+
+        $doc->refresh();
+        $this->assertSame('Q4 Audit Bundle (Revised)', $doc->title);
+        $this->assertCount(2, $doc->files);
+        $this->assertDatabaseMissing('document_files', ['id' => $fileToRemove->id]);
+    }
+
+    public function test_publishing_targeted_announcement_sends_emails_and_persists_acknowledgements(): void
+    {
+        Mail::fake();
+        $this->seed();
+
+        $author = User::where('username', 'TB-NT001')->firstOrFail();
+        $targetStaff = User::where('username', 'TB-RP001')->firstOrFail();
+        $otherStaff = User::where('username', 'TB-TR001')->firstOrFail();
+
+        $this->actingAs($author)->post(route('announcements.store'), [
+            'title' => 'Security Review Briefing',
+            'category' => 'IT',
+            'status' => 'published',
+            'priority' => 'urgent',
+            'share_scope' => 'targeted',
+            'staff_ids' => [$targetStaff->id],
+            'body' => 'Please join the security review session tomorrow morning at 09:00 in the IT Centre.',
+        ])->assertRedirect(route('announcements.index'));
+
+        $announcement = Announcement::where('title', 'Security Review Briefing')->firstOrFail();
+
+        Mail::assertSent(AnnouncementPublishedMail::class, fn ($mail) => $mail->hasTo($targetStaff->email));
+        Mail::assertNotSent(AnnouncementPublishedMail::class, fn ($mail) => $mail->hasTo($otherStaff->email));
+
+        // Acknowledge via AJAX endpoint
+        $this->actingAs($targetStaff)
+            ->postJson(route('announcements.acknowledge', $announcement->id), ['acknowledged' => true])
+            ->assertOk()
+            ->assertJson(['status' => 'ok', 'acknowledged' => true, 'count' => 1]);
+
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'announcement.acknowledged',
+            'user_id' => $targetStaff->id,
+        ]);
+    }
+}
+

@@ -2,82 +2,71 @@
 
 namespace App\Http\Controllers;
 
-use Carbon\Carbon;
+use App\Mail\DocumentSharedMail;
+use App\Models\ActivityLog;
+use App\Models\Department;
+use App\Models\Document;
+use App\Models\DocumentFile;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DocumentController extends Controller
 {
-    /**
-     * Simulated current signed-in user ID (falls back to Staff #1 until Auth is wired).
-     */
     private function currentUserId(): int
     {
-        return (int) (auth()->id() ?? 1);
+        return (int) (Auth::id() ?? User::value('id') ?? 1);
     }
 
-    /**
-     * Display the shared documents library (with files dropdown, Draft/Published & My Uploads filters).
-     */
     public function index(Request $request): View
     {
-        $categories = $this->categories();
-        $documents = $this->sampleDocuments();
+        $query = trim((string) $request->query('search', ''));
 
-        if ($search = trim((string) $request->query('search', ''))) {
-            $needle = mb_strtolower($search);
-            $documents = $documents->filter(function (object $doc) use ($needle): bool {
-                $fileNames = collect($doc->files)->pluck('name')->implode(' ');
-
-                return str_contains(mb_strtolower($doc->title), $needle)
-                    || str_contains(mb_strtolower($doc->uploader->name), $needle)
-                    || str_contains(mb_strtolower($doc->category), $needle)
-                    || str_contains(mb_strtolower($fileNames), $needle);
-            })->values();
-        }
+        $documents = Document::with(['uploader', 'files'])
+            ->when($query !== '', function ($q) use ($query): void {
+                $q->where(function ($sub) use ($query): void {
+                    $sub->where('title', 'like', "%{$query}%")
+                        ->orWhere('category', 'like', "%{$query}%")
+                        ->orWhereHas('uploader', fn ($u) => $u->where('name', 'like', "%{$query}%"))
+                        ->orWhereHas('files', fn ($f) => $f->where('original_name', 'like', "%{$query}%"));
+                });
+            })
+            ->latest()
+            ->paginate(10)
+            ->withQueryString();
 
         return view('documents.index', [
             'documents' => $documents,
-            'categories' => $categories,
+            'categories' => $this->categories(),
             'currentUserId' => $this->currentUserId(),
         ]);
     }
 
-    /**
-     * Display a single document with full details, target audience ("Shared With"), and downloadable files.
-     */
     public function show(int $id): View
     {
-        $document = $this->sampleDocuments()->firstWhere('id', $id);
-
-        if (! $document) {
-            abort(404);
-        }
+        $document = Document::with(['uploader', 'files'])->findOrFail($id);
 
         return view('documents.show', [
             'document' => $document,
         ]);
     }
 
-    /**
-     * Show the multi-file document upload form with checkbox-revealed sharing sections.
-     */
     public function create(): View
     {
         return view('documents.create', [
             'categories' => $this->categories(),
-            'departments' => DirectoryController::sampleDepartments(),
-            'roles' => DirectoryController::availableRoles(),
-            'staff' => DirectoryController::sampleEmployees(),
+            'departments' => Department::orderBy('name')->get(),
+            'roles' => User::availableRoles(),
+            'staff' => User::orderBy('name')->get(),
         ]);
     }
 
-    /**
-     * Validate and store a new multi-file document (Published or Draft).
-     */
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
@@ -87,11 +76,11 @@ class DocumentController extends Controller
             'description' => ['nullable', 'string', 'max:1000'],
             'share_scope' => ['required', 'in:all,targeted'],
             'department_ids' => ['nullable', 'array'],
-            'department_ids.*' => ['integer'],
+            'department_ids.*' => ['integer', 'exists:departments,id'],
             'roles' => ['nullable', 'array'],
             'roles.*' => ['string', 'in:employee,manager,admin,hr,it_support'],
             'staff_ids' => ['nullable', 'array'],
-            'staff_ids.*' => ['integer'],
+            'staff_ids.*' => ['integer', 'exists:users,id'],
             'documents' => ['required', 'array', 'min:1'],
             'documents.*' => ['file', 'mimes:pdf,docx,xlsx,pptx,png,jpg,jpeg', 'max:10240'],
         ]);
@@ -108,40 +97,70 @@ class DocumentController extends Controller
             }
         }
 
-        $fileCount = count($validated['documents']);
-        $fileLabel = $fileCount === 1 ? '1 file' : "{$fileCount} files";
-        $statusLabel = $validated['status'] === 'draft' ? 'saved as Draft' : 'published';
+        $document = Document::create([
+            'title' => $validated['title'],
+            'category' => $validated['category'],
+            'status' => $validated['status'],
+            'description' => $validated['description'] ?? null,
+            'uploader_id' => $this->currentUserId(),
+            'share_scope' => $validated['share_scope'],
+            'target_department_ids' => $validated['share_scope'] === 'targeted' ? ($validated['department_ids'] ?? []) : [],
+            'target_roles' => $validated['share_scope'] === 'targeted' ? ($validated['roles'] ?? []) : [],
+            'target_staff_ids' => $validated['share_scope'] === 'targeted' ? ($validated['staff_ids'] ?? []) : [],
+        ]);
+
+        foreach ($request->file('documents', []) as $uploadedFile) {
+            $storedPath = $uploadedFile->store("documents/{$document->id}", 'local');
+            DocumentFile::create([
+                'document_id' => $document->id,
+                'original_name' => $uploadedFile->getClientOriginalName(),
+                'stored_path' => $storedPath,
+                'file_type' => strtolower($uploadedFile->getClientOriginalExtension()),
+                'file_size' => (int) $uploadedFile->getSize(),
+            ]);
+        }
+
+        $document->load(['uploader', 'files']);
+        $notifiedCount = 0;
+
+        if ($document->status === 'published') {
+            $notifiedCount = $this->notifyRecipients($document);
+        }
+
+        ActivityLog::record(
+            'document.created',
+            "Uploaded document \"{$document->title}\" ({$document->files->count()} file(s), status: {$document->status}).",
+            $document,
+            ['file_count' => $document->files->count(), 'status' => $document->status, 'notified' => $notifiedCount]
+        );
+
+        $statusLabel = $document->status === 'draft'
+            ? 'saved as Draft'
+            : "published and emailed to {$notifiedCount} recipient(s)";
 
         return redirect()
             ->route('documents.index')
-            ->with('success', "Document \"{$validated['title']}\" ({$fileLabel}) {$statusLabel}.");
+            ->with('success', "Document \"{$document->title}\" {$statusLabel}.");
     }
 
-    /**
-     * Show the edit form for an existing document (update metadata, remove files, add more files, edit audience).
-     */
     public function edit(int $id): View
     {
-        $document = $this->sampleDocuments()->firstWhere('id', $id);
-
-        if (! $document) {
-            abort(404);
-        }
+        $document = Document::with('files')->findOrFail($id);
 
         return view('documents.edit', [
             'document' => $document,
             'categories' => $this->categories(),
-            'departments' => DirectoryController::sampleDepartments(),
-            'roles' => DirectoryController::availableRoles(),
-            'staff' => DirectoryController::sampleEmployees(),
+            'departments' => Department::orderBy('name')->get(),
+            'roles' => User::availableRoles(),
+            'staff' => User::orderBy('name')->get(),
         ]);
     }
 
-    /**
-     * Validate and update an existing document (title, category, status, audience, remove files, add new files).
-     */
     public function update(Request $request, int $id): RedirectResponse
     {
+        $document = Document::with('files')->findOrFail($id);
+        $wasDraft = $document->status === 'draft';
+
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'category' => ['required', 'string', 'max:100'],
@@ -149,11 +168,11 @@ class DocumentController extends Controller
             'description' => ['nullable', 'string', 'max:1000'],
             'share_scope' => ['required', 'in:all,targeted'],
             'department_ids' => ['nullable', 'array'],
-            'department_ids.*' => ['integer'],
+            'department_ids.*' => ['integer', 'exists:departments,id'],
             'roles' => ['nullable', 'array'],
             'roles.*' => ['string', 'in:employee,manager,admin,hr,it_support'],
             'staff_ids' => ['nullable', 'array'],
-            'staff_ids.*' => ['integer'],
+            'staff_ids.*' => ['integer', 'exists:users,id'],
             'remove_file_ids' => ['nullable', 'array'],
             'remove_file_ids.*' => ['integer'],
             'documents' => ['nullable', 'array'],
@@ -172,200 +191,152 @@ class DocumentController extends Controller
             }
         }
 
-        $removedCount = count($validated['remove_file_ids'] ?? []);
-        $addedCount = count($validated['documents'] ?? []);
-        $details = [];
-        if ($addedCount > 0) {
-            $details[] = "+{$addedCount} file(s) added";
+        $document->update([
+            'title' => $validated['title'],
+            'category' => $validated['category'],
+            'status' => $validated['status'],
+            'description' => $validated['description'] ?? null,
+            'share_scope' => $validated['share_scope'],
+            'target_department_ids' => $validated['share_scope'] === 'targeted' ? ($validated['department_ids'] ?? []) : [],
+            'target_roles' => $validated['share_scope'] === 'targeted' ? ($validated['roles'] ?? []) : [],
+            'target_staff_ids' => $validated['share_scope'] === 'targeted' ? ($validated['staff_ids'] ?? []) : [],
+        ]);
+
+        $removeIds = $validated['remove_file_ids'] ?? [];
+        if ($removeIds !== []) {
+            $toRemove = $document->files()->whereIn('id', $removeIds)->get();
+            foreach ($toRemove as $file) {
+                Storage::disk('local')->delete($file->stored_path);
+                $file->delete();
+            }
         }
-        if ($removedCount > 0) {
-            $details[] = "{$removedCount} file(s) removed";
+
+        foreach ($request->file('documents', []) as $uploadedFile) {
+            $storedPath = $uploadedFile->store("documents/{$document->id}", 'local');
+            DocumentFile::create([
+                'document_id' => $document->id,
+                'original_name' => $uploadedFile->getClientOriginalName(),
+                'stored_path' => $storedPath,
+                'file_type' => strtolower($uploadedFile->getClientOriginalExtension()),
+                'file_size' => (int) $uploadedFile->getSize(),
+            ]);
         }
-        $suffix = $details ? ' ('.implode(', ', $details).')' : '';
+
+        $document->load(['uploader', 'files']);
+        if ($wasDraft && $document->status === 'published') {
+            $this->notifyRecipients($document);
+        }
+
+        ActivityLog::record(
+            'document.updated',
+            "Updated document \"{$document->title}\" (status: {$document->status}).",
+            $document,
+            ['removed_files' => count($removeIds), 'added_files' => count($request->file('documents', []))]
+        );
 
         return redirect()
-            ->route('documents.show', $id)
-            ->with('success', "Document \"{$validated['title']}\" updated{$suffix}.");
+            ->route('documents.show', $document->id)
+            ->with('success', "Document \"{$document->title}\" updated.");
     }
 
-    /**
-     * Download a specific attached file (or primary file) of a shared document.
-     */
     public function download(int $id, ?int $fileId = null): StreamedResponse|RedirectResponse
     {
-        $document = $this->sampleDocuments()->firstWhere('id', $id);
-
-        if (! $document) {
-            return redirect()
-                ->route('documents.index')
-                ->with('error', 'The requested document could not be found.');
-        }
-
-        $files = collect($document->files);
-        $file = $fileId ? $files->firstWhere('id', $fileId) : $files->first();
+        $document = Document::with('files')->findOrFail($id);
+        $file = $fileId
+            ? $document->files->firstWhere('id', $fileId)
+            : $document->files->first();
 
         if (! $file) {
             return redirect()
-                ->route('documents.index')
+                ->route('documents.show', $document->id)
                 ->with('error', 'The requested file attachment could not be found.');
         }
 
+        ActivityLog::record(
+            'document.downloaded',
+            "Downloaded \"{$file->original_name}\" from \"{$document->title}\".",
+            $document,
+            ['file_id' => $file->id, 'file_name' => $file->original_name]
+        );
+
+        if (Storage::disk('local')->exists($file->stored_path)) {
+            return Storage::disk('local')->download($file->stored_path, $file->original_name);
+        }
+
         return response()->streamDownload(function () use ($document, $file): void {
-            echo "TeamBoard Shared Document Attachment\n";
-            echo "Document: {$document->title}\n";
-            echo "File: {$file->name}\n";
-            echo "Status: {$document->status}\n";
-            echo "Category: {$document->category}\n";
-            echo "Uploader: {$document->uploader->name}\n";
-            echo 'Shared With: '.implode(', ', $document->audience_labels)."\n";
-        }, $file->name);
+            echo "TeamBoard Document: {$document->title}\nFile: {$file->original_name}\n";
+        }, $file->original_name);
     }
 
-    /**
-     * Delete a single attached file from a document.
-     */
     public function destroyFile(int $id, int $fileId): RedirectResponse
     {
-        $document = $this->sampleDocuments()->firstWhere('id', $id);
-        $file = $document ? collect($document->files)->firstWhere('id', $fileId) : null;
-        $name = $file?->name ?? "File #{$fileId}";
+        $document = Document::findOrFail($id);
+        $file = $document->files()->findOrFail($fileId);
+        $name = $file->original_name;
+
+        Storage::disk('local')->delete($file->stored_path);
+        $file->delete();
+
+        ActivityLog::record(
+            'document.file_deleted',
+            "Removed attachment \"{$name}\" from \"{$document->title}\".",
+            $document
+        );
 
         return redirect()
             ->back()
-            ->with('success', "Attachment \"{$name}\" removed from document.");
+            ->with('success', "Attachment \"{$name}\" removed.");
     }
 
-    /**
-     * Delete a shared document and its attached files.
-     */
     public function destroy(int $id): RedirectResponse
     {
-        $document = $this->sampleDocuments()->firstWhere('id', $id);
-        $title = $document?->title ?? "Document #{$id}";
+        $document = Document::with('files')->findOrFail($id);
+        $title = $document->title;
+
+        foreach ($document->files as $file) {
+            Storage::disk('local')->delete($file->stored_path);
+        }
+
+        $document->delete();
+
+        ActivityLog::record(
+            'document.deleted',
+            "Deleted document \"{$title}\" and its attachments.",
+            null,
+            ['document_id' => $id, 'title' => $title]
+        );
 
         return redirect()
             ->route('documents.index')
             ->with('success', "\"{$title}\" and its attachments have been deleted.");
     }
 
+    private function notifyRecipients(Document $document): int
+    {
+        $recipients = $document->resolveRecipients($document->uploader_id);
+        $sent = 0;
+
+        foreach ($recipients as $recipient) {
+            try {
+                Mail::to($recipient->email)->send(new DocumentSharedMail($document));
+                $sent++;
+            } catch (\Throwable $e) {
+                Log::warning('Failed to send DocumentSharedMail', [
+                    'document_id' => $document->id,
+                    'recipient' => $recipient->email,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        return $sent;
+    }
+
     /**
-     * Available document categories.
-     *
      * @return array<int, string>
      */
     private function categories(): array
     {
         return ['Policies', 'Forms', 'Handbooks', 'Reports', 'Templates'];
-    }
-
-    /**
-     * Sample multi-file documents with Draft/Published status, uploader_id, and targeted sharing metadata.
-     *
-     * @return Collection<int, object>
-     */
-    private function sampleDocuments(): Collection
-    {
-        return collect([
-            (object) [
-                'id' => 1,
-                'title' => 'Employee Code of Conduct & Compliance Pack',
-                'description' => 'Updated workplace standards, ethics handbook, and sign-off acknowledgement form for all staff.',
-                'category' => 'Policies',
-                'status' => 'published',
-                'uploader_id' => 1,
-                'share_scope' => 'all',
-                'department_ids' => [],
-                'roles' => [],
-                'staff_ids' => [],
-                'audience_labels' => ['Company-Wide'],
-                'uploader' => (object) ['id' => 1, 'name' => 'Claudine Mbah'],
-                'created_at' => Carbon::now()->subDays(2),
-                'files' => [
-                    (object) ['id' => 101, 'name' => 'code-of-conduct-2026.pdf', 'file_type' => 'pdf', 'file_size' => 2457600, 'formatted_size' => '2.34 MB'],
-                    (object) ['id' => 102, 'name' => 'acknowledgement-form.docx', 'file_type' => 'docx', 'file_size' => 245760, 'formatted_size' => '0.23 MB'],
-                ],
-                'total_size' => '2.57 MB',
-            ],
-            (object) [
-                'id' => 2,
-                'title' => 'Q4 Budget & Expense Reconciliation Bundle',
-                'description' => 'Departmental budget workbook, summary slides, and receipt guidelines.',
-                'category' => 'Reports',
-                'status' => 'published',
-                'uploader_id' => 3,
-                'share_scope' => 'targeted',
-                'department_ids' => [3],
-                'roles' => ['manager', 'admin'],
-                'staff_ids' => [],
-                'audience_labels' => ['Dept: Finance', 'Role: Manager', 'Role: Admin'],
-                'uploader' => (object) ['id' => 3, 'name' => 'Nadine Fosso'],
-                'created_at' => Carbon::now()->subDays(5),
-                'files' => [
-                    (object) ['id' => 201, 'name' => 'q4-budget-tracker.xlsx', 'file_type' => 'xlsx', 'file_size' => 1153433, 'formatted_size' => '1.10 MB'],
-                    (object) ['id' => 202, 'name' => 'q4-finance-briefing.pptx', 'file_type' => 'pptx', 'file_size' => 2621440, 'formatted_size' => '2.50 MB'],
-                    (object) ['id' => 203, 'name' => 'expense-policy-notes.pdf', 'file_type' => 'pdf', 'file_size' => 524288, 'formatted_size' => '0.50 MB'],
-                ],
-                'total_size' => '4.10 MB',
-            ],
-            (object) [
-                'id' => 3,
-                'title' => '2027 Remote Work Policy (Draft)',
-                'description' => 'Working draft of hybrid work scheduling guidelines awaiting leadership review.',
-                'category' => 'Policies',
-                'status' => 'draft',
-                'uploader_id' => 1,
-                'share_scope' => 'targeted',
-                'department_ids' => [2],
-                'roles' => ['hr', 'admin'],
-                'staff_ids' => [2],
-                'audience_labels' => ['Dept: Human Resources', 'Role: HR Officer', 'Role: Admin', 'Staff: Samuel Ngwa'],
-                'uploader' => (object) ['id' => 1, 'name' => 'Claudine Mbah'],
-                'created_at' => Carbon::now()->subDay(),
-                'files' => [
-                    (object) ['id' => 301, 'name' => 'remote-work-policy-draft-v2.docx', 'file_type' => 'docx', 'file_size' => 512000, 'formatted_size' => '0.49 MB'],
-                ],
-                'total_size' => '0.49 MB',
-            ],
-            (object) [
-                'id' => 4,
-                'title' => 'Server Security & Backup Runbook',
-                'description' => 'Internal server hardening checklist and automated backup recovery steps.',
-                'category' => 'Templates',
-                'status' => 'published',
-                'uploader_id' => 6,
-                'share_scope' => 'targeted',
-                'department_ids' => [1, 4],
-                'roles' => ['it_support'],
-                'staff_ids' => [2],
-                'audience_labels' => ['Dept: Engineering', 'Dept: IT Support', 'Role: IT Support', 'Staff: Samuel Ngwa'],
-                'uploader' => (object) ['id' => 6, 'name' => 'Jean-Paul Eyenga'],
-                'created_at' => Carbon::now()->subDays(11),
-                'files' => [
-                    (object) ['id' => 401, 'name' => 'server-hardening-runbook.pdf', 'file_type' => 'pdf', 'file_size' => 1572864, 'formatted_size' => '1.50 MB'],
-                    (object) ['id' => 402, 'name' => 'backup-schedule-diagram.png', 'file_type' => 'png', 'file_size' => 838860, 'formatted_size' => '0.80 MB'],
-                ],
-                'total_size' => '2.30 MB',
-            ],
-            (object) [
-                'id' => 5,
-                'title' => 'Annual Leave & Travel Request Forms',
-                'description' => 'Downloadable HR leave application and official travel authorization templates.',
-                'category' => 'Forms',
-                'status' => 'published',
-                'uploader_id' => 1,
-                'share_scope' => 'all',
-                'department_ids' => [],
-                'roles' => [],
-                'staff_ids' => [],
-                'audience_labels' => ['Company-Wide'],
-                'uploader' => (object) ['id' => 1, 'name' => 'Claudine Mbah'],
-                'created_at' => Carbon::now()->subDays(15),
-                'files' => [
-                    (object) ['id' => 501, 'name' => 'annual-leave-form.docx', 'file_type' => 'docx', 'file_size' => 389120, 'formatted_size' => '0.37 MB'],
-                    (object) ['id' => 502, 'name' => 'travel-authorization-form.docx', 'file_type' => 'docx', 'file_size' => 312000, 'formatted_size' => '0.30 MB'],
-                ],
-                'total_size' => '0.67 MB',
-            ],
-        ]);
     }
 }

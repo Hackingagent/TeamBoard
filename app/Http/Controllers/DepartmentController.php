@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActivityLog;
+use App\Models\Department;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -9,27 +11,18 @@ use Illuminate\View\View;
 
 class DepartmentController extends Controller
 {
-    /**
-     * Display all departments with member counts and management modals.
-     */
     public function index(): View
     {
-        $employees = DirectoryController::sampleEmployees();
-        $departments = DirectoryController::sampleDepartments()->map(function (object $dept) use ($employees): object {
-            $members = $employees->filter(
-                fn (User $emp): bool => in_array($dept->id, $emp->department_ids ?? [], true)
-            )->values();
-
-            $dept->members = $members;
-            $dept->member_ids = $members->pluck('id')->all();
-            $dept->staff_count = $members->count();
+        $employees = User::with('departments')->orderBy('name')->get();
+        $departments = Department::with('users')->orderBy('name')->get()->map(function (Department $dept): Department {
+            $dept->setAttribute('members', $dept->users);
+            $dept->setAttribute('member_ids', $dept->users->pluck('id')->all());
+            $dept->setAttribute('staff_count', $dept->users->count());
 
             return $dept;
         });
 
-        $multiDeptCount = $employees->filter(
-            fn (User $emp): bool => count($emp->department_ids ?? []) > 1
-        )->count();
+        $multiDeptCount = $employees->filter(fn (User $u): bool => $u->departments->count() > 1)->count();
 
         return view('departments.index', [
             'departments' => $departments,
@@ -42,111 +35,124 @@ class DepartmentController extends Controller
         ]);
     }
 
-    /**
-     * Display a single department and its assigned staff members.
-     */
     public function show(int $id): View
     {
-        $employees = DirectoryController::sampleEmployees();
-        $department = DirectoryController::sampleDepartments()->firstWhere('id', $id);
-
-        if (! $department) {
-            abort(404);
-        }
-
-        $members = $employees->filter(
-            fn (User $emp): bool => in_array($department->id, $emp->department_ids ?? [], true)
-        )->values();
-
-        $department->members = $members;
-        $department->member_ids = $members->pluck('id')->all();
-        $department->staff_count = $members->count();
+        $department = Department::with('users.departments')->findOrFail($id);
+        $department->setAttribute('members', $department->users);
+        $department->setAttribute('member_ids', $department->users->pluck('id')->all());
+        $department->setAttribute('staff_count', $department->users->count());
 
         return view('departments.show', [
             'department' => $department,
-            'allEmployees' => $employees,
-            'availableRoles' => DirectoryController::availableRoles(),
+            'allEmployees' => User::with('departments')->orderBy('name')->get(),
+            'availableRoles' => User::availableRoles(),
         ]);
     }
 
-    /**
-     * Store a new department.
-     */
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100'],
-            'code' => ['required', 'string', 'max:10'],
+            'code' => ['required', 'string', 'max:15', 'unique:departments,code'],
             'description' => ['nullable', 'string', 'max:255'],
         ]);
+
+        $validated['code'] = strtoupper($validated['code']);
+        $department = Department::create($validated);
+
+        ActivityLog::record(
+            'department.created',
+            "Created department \"{$department->name}\" ({$department->code}).",
+            $department
+        );
 
         return redirect()
             ->route('departments.index')
-            ->with('success', "Department \"{$validated['name']}\" ({$validated['code']}) created.");
+            ->with('success', "Department \"{$department->name}\" ({$department->code}) created.");
     }
 
-    /**
-     * Update an existing department.
-     */
     public function update(Request $request, int $id): RedirectResponse
     {
+        $department = Department::findOrFail($id);
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100'],
-            'code' => ['required', 'string', 'max:10'],
+            'code' => ['required', 'string', 'max:15', 'unique:departments,code,'.$department->id],
             'description' => ['nullable', 'string', 'max:255'],
         ]);
 
+        $validated['code'] = strtoupper($validated['code']);
+        $department->update($validated);
+
+        ActivityLog::record(
+            'department.updated',
+            "Updated department \"{$department->name}\" ({$department->code}).",
+            $department
+        );
+
         return redirect()
             ->back()
-            ->with('success', "Department \"{$validated['name']}\" updated.");
+            ->with('success', "Department \"{$department->name}\" updated.");
     }
 
-    /**
-     * Delete a department.
-     */
     public function destroy(int $id): RedirectResponse
     {
-        $department = DirectoryController::sampleDepartments()->firstWhere('id', $id);
-        $name = $department?->name ?? "Department #{$id}";
+        $department = Department::findOrFail($id);
+        $name = $department->name;
+        $department->delete();
+
+        ActivityLog::record(
+            'department.deleted',
+            "Deleted department \"{$name}\".",
+            null,
+            ['department_id' => $id, 'name' => $name]
+        );
 
         return redirect()
             ->route('departments.index')
             ->with('success', "Department \"{$name}\" deleted.");
     }
 
-    /**
-     * Sync staff members assigned to a department (supports staff belonging to multiple departments).
-     */
     public function syncMembers(Request $request, int $id): RedirectResponse
     {
+        $department = Department::findOrFail($id);
+
         $validated = $request->validate([
             'member_ids' => ['nullable', 'array'],
-            'member_ids.*' => ['integer'],
+            'member_ids.*' => ['integer', 'exists:users,id'],
         ]);
 
-        $department = DirectoryController::sampleDepartments()->firstWhere('id', $id);
-        $name = $department?->name ?? "Department #{$id}";
-        $count = count($validated['member_ids'] ?? []);
+        $memberIds = $validated['member_ids'] ?? [];
+        $department->users()->sync($memberIds);
+
+        ActivityLog::record(
+            'department.members_updated',
+            "Updated membership for {$department->name} (".count($memberIds).' staff assigned).',
+            $department,
+            ['member_ids' => $memberIds]
+        );
 
         return redirect()
             ->back()
-            ->with('success', "Updated {$name} membership ({$count} staff assigned).");
+            ->with('success', "Updated {$department->name} membership (".count($memberIds).' staff assigned).');
     }
 
-    /**
-     * Remove a single staff member from a department.
-     */
     public function removeMember(int $id, int $userId): RedirectResponse
     {
-        $department = DirectoryController::sampleDepartments()->firstWhere('id', $id);
-        $employee = DirectoryController::sampleEmployees()->firstWhere('id', $userId);
+        $department = Department::findOrFail($id);
+        $employee = User::findOrFail($userId);
 
-        $deptName = $department?->name ?? "Department #{$id}";
-        $empName = $employee?->name ?? "Staff #{$userId}";
+        $department->users()->detach($employee->id);
+
+        ActivityLog::record(
+            'department.member_removed',
+            "Removed {$employee->name} from {$department->name}.",
+            $department,
+            ['user_id' => $employee->id]
+        );
 
         return redirect()
             ->back()
-            ->with('success', "Removed {$empName} from {$deptName}.");
+            ->with('success', "Removed {$employee->name} from {$department->name}.");
     }
 }
-

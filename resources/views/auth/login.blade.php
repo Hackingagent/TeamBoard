@@ -14,7 +14,7 @@
     <div class="login-shell">
         <header class="login-heading">
             <h1 class="page-title">Sign in to TeamBoard</h1>
-            <p class="page-subtitle">Use your company email and password.</p>
+            <p class="page-subtitle">Use your company email or unique username (e.g. TB-CM001).</p>
         </header>
 
         @if (session('info'))
@@ -25,14 +25,15 @@
             @csrf
 
             <div class="form-group">
-                <label for="email" class="form-label">Email address</label>
+                <label for="email" class="form-label">Email address or Username</label>
                 <input id="email"
                        name="email"
-                       type="email"
+                       type="text"
                        class="form-control"
-                       value="{{ old('email', '') }}"
+                       value="{{ old('email', old('login', '')) }}"
+                       placeholder="name@teamboard.local or TB-CM001"
                        required
-                       autocomplete="email"
+                       autocomplete="username"
                        aria-describedby="email-error">
                 <p id="email-error" class="form-error login-error" data-validation-error aria-live="polite">
                     @error('email'){{ $message }}@enderror
@@ -70,7 +71,7 @@
         </form>
 
         <p class="login-register-link text-muted">
-            Need access? <a href="{{ route('register') }}">Register here</a>
+            First time signing in with an invite code? <a href="{{ route('first-signin.show') }}">Activate account</a>
         </p>
     </div>
 @endsection

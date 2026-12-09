@@ -2,55 +2,55 @@
 
 namespace App\Http\Controllers;
 
-use Carbon\Carbon;
+use App\Mail\AnnouncementPublishedMail;
+use App\Models\ActivityLog;
+use App\Models\Announcement;
+use App\Models\Department;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\View\View;
 
 class AnnouncementController extends Controller
 {
     private function currentUserId(): int
     {
-        return (int) (auth()->id() ?? 1);
+        return (int) (Auth::id() ?? User::value('id') ?? 1);
     }
 
-    /**
-     * Display the Notice Board feed with Draft/Published & Posted by Me filters.
-     */
-    public function index(Request $request): View
+    public function index(): View
     {
-        $all = self::sampleAnnouncements();
+        $all = Announcement::with('author')
+            ->withCount('acknowledgements')
+            ->latest()
+            ->get();
 
-        $pinned = $all->filter(fn (object $a): bool => (bool) $a->is_pinned && $a->status === 'published')->values();
-        $regular = $all->filter(fn (object $a): bool => ! ($a->is_pinned && $a->status === 'published'))->values();
+        $pinned = $all->filter(fn (Announcement $a): bool => $a->is_pinned && $a->status === 'published')->values();
+        $regular = $all->filter(fn (Announcement $a): bool => ! ($a->is_pinned && $a->status === 'published'))->values();
 
         return view('announcements.index', [
             'pinnedAnnouncements' => $pinned,
             'announcements' => $regular,
-            'departments' => DirectoryController::sampleDepartments(),
+            'departments' => Department::orderBy('name')->get(),
             'categories' => self::categories(),
             'currentUserId' => $this->currentUserId(),
         ]);
     }
 
-    /**
-     * Show the create announcement form with checkbox-revealed target audience sections.
-     */
     public function create(): View
     {
         return view('announcements.create', [
-            'departments' => DirectoryController::sampleDepartments(),
-            'roles' => DirectoryController::availableRoles(),
-            'staff' => DirectoryController::sampleEmployees(),
+            'departments' => Department::orderBy('name')->get(),
+            'roles' => User::availableRoles(),
+            'staff' => User::orderBy('name')->get(),
             'categories' => self::categories(),
         ]);
     }
 
-    /**
-     * Validate and store a new announcement (Published or Draft) with targeted audience.
-     */
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
@@ -62,11 +62,11 @@ class AnnouncementController extends Controller
             'expires_at' => ['nullable', 'date'],
             'share_scope' => ['required', 'in:all,targeted'],
             'department_ids' => ['nullable', 'array'],
-            'department_ids.*' => ['integer'],
+            'department_ids.*' => ['integer', 'exists:departments,id'],
             'roles' => ['nullable', 'array'],
             'roles.*' => ['string', 'in:employee,manager,admin,hr,it_support'],
             'staff_ids' => ['nullable', 'array'],
-            'staff_ids.*' => ['integer'],
+            'staff_ids.*' => ['integer', 'exists:users,id'],
             'body' => ['required', 'string', 'min:20'],
         ]);
 
@@ -82,54 +82,71 @@ class AnnouncementController extends Controller
             }
         }
 
-        $statusLabel = $validated['status'] === 'draft' ? 'saved as Draft' : 'published';
+        $announcement = Announcement::create([
+            'title' => $validated['title'],
+            'body' => $validated['body'],
+            'category' => $validated['category'],
+            'status' => $validated['status'],
+            'priority' => $validated['priority'],
+            'is_pinned' => $request->boolean('is_pinned'),
+            'expires_at' => $validated['expires_at'] ?? null,
+            'author_id' => $this->currentUserId(),
+            'share_scope' => $validated['share_scope'],
+            'target_department_ids' => $validated['share_scope'] === 'targeted' ? ($validated['department_ids'] ?? []) : [],
+            'target_roles' => $validated['share_scope'] === 'targeted' ? ($validated['roles'] ?? []) : [],
+            'target_staff_ids' => $validated['share_scope'] === 'targeted' ? ($validated['staff_ids'] ?? []) : [],
+        ]);
+
+        $notifiedCount = 0;
+        if ($announcement->status === 'published') {
+            $notifiedCount = $this->notifyRecipients($announcement);
+        }
+
+        ActivityLog::record(
+            'announcement.created',
+            "Created announcement \"{$announcement->title}\" (status: {$announcement->status}, priority: {$announcement->priority}).",
+            $announcement,
+            ['status' => $announcement->status, 'notified' => $notifiedCount]
+        );
+
+        $statusLabel = $announcement->status === 'draft'
+            ? 'saved as Draft'
+            : "published and emailed to {$notifiedCount} recipient(s)";
 
         return redirect()
             ->route('announcements.index')
-            ->with('success', "Announcement \"{$validated['title']}\" {$statusLabel}.");
+            ->with('success', "Announcement \"{$announcement->title}\" {$statusLabel}.");
     }
 
-    /**
-     * Display a single announcement in full detail, including Target Audience ("Sent To").
-     */
     public function show(int $id): View
     {
-        $announcement = self::sampleAnnouncements()->firstWhere('id', $id);
-
-        if (! $announcement) {
-            abort(404);
-        }
+        $announcement = Announcement::with('author')
+            ->withCount('acknowledgements')
+            ->findOrFail($id);
 
         return view('announcements.show', [
             'announcement' => $announcement,
         ]);
     }
 
-    /**
-     * Show the edit form for an existing announcement.
-     */
     public function edit(int $id): View
     {
-        $announcement = self::sampleAnnouncements()->firstWhere('id', $id);
-
-        if (! $announcement) {
-            abort(404);
-        }
+        $announcement = Announcement::findOrFail($id);
 
         return view('announcements.edit', [
             'announcement' => $announcement,
-            'departments' => DirectoryController::sampleDepartments(),
-            'roles' => DirectoryController::availableRoles(),
-            'staff' => DirectoryController::sampleEmployees(),
+            'departments' => Department::orderBy('name')->get(),
+            'roles' => User::availableRoles(),
+            'staff' => User::orderBy('name')->get(),
             'categories' => self::categories(),
         ]);
     }
 
-    /**
-     * Validate and update an existing announcement.
-     */
     public function update(Request $request, int $id): RedirectResponse
     {
+        $announcement = Announcement::findOrFail($id);
+        $wasDraft = $announcement->status === 'draft';
+
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:150'],
             'category' => ['required', 'string', 'max:50'],
@@ -139,11 +156,11 @@ class AnnouncementController extends Controller
             'expires_at' => ['nullable', 'date'],
             'share_scope' => ['required', 'in:all,targeted'],
             'department_ids' => ['nullable', 'array'],
-            'department_ids.*' => ['integer'],
+            'department_ids.*' => ['integer', 'exists:departments,id'],
             'roles' => ['nullable', 'array'],
             'roles.*' => ['string', 'in:employee,manager,admin,hr,it_support'],
             'staff_ids' => ['nullable', 'array'],
-            'staff_ids.*' => ['integer'],
+            'staff_ids.*' => ['integer', 'exists:users,id'],
             'body' => ['required', 'string', 'min:20'],
         ]);
 
@@ -159,160 +176,105 @@ class AnnouncementController extends Controller
             }
         }
 
+        $announcement->update([
+            'title' => $validated['title'],
+            'body' => $validated['body'],
+            'category' => $validated['category'],
+            'status' => $validated['status'],
+            'priority' => $validated['priority'],
+            'is_pinned' => $request->boolean('is_pinned'),
+            'expires_at' => $validated['expires_at'] ?? null,
+            'share_scope' => $validated['share_scope'],
+            'target_department_ids' => $validated['share_scope'] === 'targeted' ? ($validated['department_ids'] ?? []) : [],
+            'target_roles' => $validated['share_scope'] === 'targeted' ? ($validated['roles'] ?? []) : [],
+            'target_staff_ids' => $validated['share_scope'] === 'targeted' ? ($validated['staff_ids'] ?? []) : [],
+        ]);
+
+        if ($wasDraft && $announcement->status === 'published') {
+            $this->notifyRecipients($announcement);
+        }
+
+        ActivityLog::record(
+            'announcement.updated',
+            "Updated announcement \"{$announcement->title}\" (status: {$announcement->status}).",
+            $announcement
+        );
+
         return redirect()
-            ->route('announcements.show', $id)
-            ->with('success', "Announcement \"{$validated['title']}\" updated.");
+            ->route('announcements.show', $announcement->id)
+            ->with('success', "Announcement \"{$announcement->title}\" updated.");
     }
 
-    /**
-     * Delete an announcement.
-     */
     public function destroy(int $id): RedirectResponse
     {
-        $announcement = self::sampleAnnouncements()->firstWhere('id', $id);
-        $title = $announcement?->title ?? "Announcement #{$id}";
+        $announcement = Announcement::findOrFail($id);
+        $title = $announcement->title;
+        $announcement->delete();
+
+        ActivityLog::record(
+            'announcement.deleted',
+            "Deleted announcement \"{$title}\".",
+            null,
+            ['announcement_id' => $id, 'title' => $title]
+        );
 
         return redirect()
             ->route('announcements.index')
             ->with('success', "Announcement \"{$title}\" deleted.");
     }
 
-    /**
-     * Toggle acknowledgement via CSRF-protected AJAX fetch (Course Week 4).
-     */
     public function acknowledge(Request $request, int $id): JsonResponse
     {
+        $announcement = Announcement::findOrFail($id);
+        $userId = $this->currentUserId();
         $acknowledged = (bool) $request->boolean('acknowledged', true);
+
+        if ($acknowledged) {
+            $announcement->acknowledgements()->syncWithoutDetaching([$userId => ['acknowledged_at' => now()]]);
+        } else {
+            $announcement->acknowledgements()->detach($userId);
+        }
+
+        ActivityLog::record(
+            'announcement.acknowledged',
+            ($acknowledged ? 'Acknowledged' : 'Removed acknowledgement for')." announcement \"{$announcement->title}\".",
+            $announcement
+        );
 
         return response()->json([
             'status' => 'ok',
-            'announcement_id' => $id,
+            'announcement_id' => $announcement->id,
             'acknowledged' => $acknowledged,
-            'message' => $acknowledged ? 'Marked as read.' : 'Acknowledgement removed.',
+            'count' => $announcement->acknowledgements()->count(),
         ]);
     }
 
+    private function notifyRecipients(Announcement $announcement): int
+    {
+        $recipients = $announcement->resolveRecipients($announcement->author_id);
+        $sent = 0;
+
+        foreach ($recipients as $recipient) {
+            try {
+                Mail::to($recipient->email)->send(new AnnouncementPublishedMail($announcement));
+                $sent++;
+            } catch (\Throwable $e) {
+                Log::warning('Failed to send AnnouncementPublishedMail', [
+                    'announcement_id' => $announcement->id,
+                    'recipient' => $recipient->email,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        return $sent;
+    }
+
     /**
-     * Available announcement categories.
-     *
      * @return array<int, string>
      */
     public static function categories(): array
     {
         return ['General', 'HR', 'IT', 'Finance', 'Events', 'Urgent'];
-    }
-
-    /**
-     * Sample announcements dataset with Draft/Published status, author_id, and targeted audiences.
-     *
-     * @return Collection<int, object>
-     */
-    public static function sampleAnnouncements(): Collection
-    {
-        $departments = DirectoryController::sampleDepartments()->keyBy('id');
-        $employees = DirectoryController::sampleEmployees()->keyBy('id');
-
-        return collect([
-            (object) [
-                'id' => 1,
-                'title' => '2026 Annual Leave Policy Update',
-                'body' => "Human Resources has finalized the updated 2026 Annual Leave and Remote Work Policy for all full-time staff.\n\nPlease review the revised guidelines in the Shared Document Library under Policies and submit your Q4 leave requests at least two weeks in advance through your department head.",
-                'category' => 'HR',
-                'status' => 'published',
-                'priority' => 'high',
-                'is_pinned' => true,
-                'author_id' => 1,
-                'share_scope' => 'all',
-                'department_ids' => [],
-                'roles' => [],
-                'staff_ids' => [],
-                'audience_labels' => ['Company-Wide'],
-                'department' => $departments->get(2),
-                'author' => $employees->get(1),
-                'acknowledged_count' => 18,
-                'created_at' => Carbon::now()->subDays(2),
-                'expires_at' => Carbon::now()->addDays(25),
-            ],
-            (object) [
-                'id' => 5,
-                'title' => 'Mandatory Password Rotation Reminder',
-                'body' => "As part of our quarterly OWASP security compliance check, all employees are required to update their intranet and workstation passwords before Friday at 17:00.\n\nPasswords must be at least 12 characters long and include uppercase, lowercase, numbers, and symbols. Contact IT Support if you need assistance.",
-                'category' => 'Urgent',
-                'status' => 'published',
-                'priority' => 'urgent',
-                'is_pinned' => true,
-                'author_id' => 6,
-                'share_scope' => 'targeted',
-                'department_ids' => [1, 4],
-                'roles' => ['admin', 'it_support'],
-                'staff_ids' => [],
-                'audience_labels' => ['Dept: Engineering', 'Dept: IT Support', 'Role: Admin', 'Role: IT Support'],
-                'department' => $departments->get(4),
-                'author' => $employees->get(6),
-                'acknowledged_count' => 24,
-                'created_at' => Carbon::now()->subDay(),
-                'expires_at' => Carbon::now()->addDays(7),
-            ],
-            (object) [
-                'id' => 3,
-                'title' => 'Scheduled Intranet Maintenance Window',
-                'body' => "The Engineering and IT teams will perform a routine database backup and Laravel security patch deployment this Saturday between 22:00 and 23:30.\n\nTeamBoard may be briefly unavailable during this window. Please save any draft notices or uploads beforehand.",
-                'category' => 'IT',
-                'status' => 'published',
-                'priority' => 'high',
-                'is_pinned' => false,
-                'author_id' => 2,
-                'share_scope' => 'targeted',
-                'department_ids' => [1],
-                'roles' => ['manager'],
-                'staff_ids' => [],
-                'audience_labels' => ['Dept: Engineering', 'Role: Manager'],
-                'department' => $departments->get(1),
-                'author' => $employees->get(2),
-                'acknowledged_count' => 12,
-                'created_at' => Carbon::now()->subDays(4),
-                'expires_at' => Carbon::now()->addDays(10),
-            ],
-            (object) [
-                'id' => 6,
-                'title' => 'End-of-Year Staff Appreciation Dinner (Draft)',
-                'body' => "Draft notice for the upcoming December staff appreciation dinner. Venue and catering schedule are currently being confirmed with Operations before publishing company-wide.",
-                'category' => 'Events',
-                'status' => 'draft',
-                'priority' => 'normal',
-                'is_pinned' => false,
-                'author_id' => 1,
-                'share_scope' => 'targeted',
-                'department_ids' => [2, 5],
-                'roles' => ['manager'],
-                'staff_ids' => [7],
-                'audience_labels' => ['Dept: Human Resources', 'Dept: Operations', 'Role: Manager', 'Staff: Beatrice Fon'],
-                'department' => $departments->get(5),
-                'author' => $employees->get(1),
-                'acknowledged_count' => 0,
-                'created_at' => Carbon::now()->subHours(6),
-                'expires_at' => Carbon::now()->addDays(20),
-            ],
-            (object) [
-                'id' => 4,
-                'title' => 'Q4 Expense Reimbursement Deadline',
-                'body' => "All departmental expense claims and travel receipts for Q4 must be submitted to Finance no later than the 20th of this month.\n\nDownload the updated reimbursement template from the Shared Documents section and attach digital copies of all receipts.",
-                'category' => 'Finance',
-                'status' => 'published',
-                'priority' => 'normal',
-                'is_pinned' => false,
-                'author_id' => 3,
-                'share_scope' => 'targeted',
-                'department_ids' => [3],
-                'roles' => ['manager'],
-                'staff_ids' => [],
-                'audience_labels' => ['Dept: Finance', 'Role: Manager'],
-                'department' => $departments->get(3),
-                'author' => $employees->get(3),
-                'acknowledged_count' => 9,
-                'created_at' => Carbon::now()->subDays(6),
-                'expires_at' => Carbon::now()->addDays(14),
-            ],
-        ]);
     }
 }

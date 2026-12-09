@@ -1,8 +1,13 @@
+/**
+ * TeamBoard — Sign In Page Interactions (public/js/auth/login.js)
+ * - Show/Hide password toggle
+ * - Client-side validation allowing either Email OR unique Username (e.g. TB-NT001)
+ */
 document.addEventListener('DOMContentLoaded', function () {
     var form = document.querySelector('.login-form');
     if (!form) return;
 
-    var email = form.querySelector('#email');
+    var identifier = form.querySelector('#email');
     var password = form.querySelector('#password');
 
     form.querySelectorAll('[data-password-toggle]').forEach(function (button) {
@@ -26,20 +31,25 @@ document.addEventListener('DOMContentLoaded', function () {
 
     form.addEventListener('submit', function (event) {
         var valid = true;
-        var emailValue = email.value.trim();
-        if (!emailValue) {
-            setError(email, 'Email address is required.'); valid = false;
-        } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue)) {
-            setError(email, 'Enter a valid email address.'); valid = false;
-        } else setError(email, '');
+        var value = identifier.value.trim();
+
+        if (!value) {
+            setError(identifier, 'Email address or username is required.');
+            valid = false;
+        } else if (value.includes('@') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+            setError(identifier, 'Enter a valid email address or username.');
+            valid = false;
+        } else {
+            setError(identifier, '');
+        }
 
         if (!password.value) {
-            setError(password, 'Password is required.'); valid = false;
-        } else setError(password, '');
+            setError(password, 'Password is required.');
+            valid = false;
+        } else {
+            setError(password, '');
+        }
 
         if (!valid) event.preventDefault();
     });
-/* Page-specific vanilla JS for auth/login.blade.php */
-document.addEventListener('DOMContentLoaded', function () {
-    // Page script goes here
 });

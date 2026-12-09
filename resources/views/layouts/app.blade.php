@@ -102,7 +102,6 @@
 
                         <div id="user-menu" class="dropdown-menu" data-dropdown-menu role="menu">
                             <a href="{{ route('profile.show') }}" class="dropdown-item" role="menuitem">My Profile</a>
-                            <a href="{{ route('login') }}" class="dropdown-item" role="menuitem">Sign In Page</a>
                             <div class="dropdown-divider"></div>
                             <form method="POST" action="{{ route('logout') }}">
                                 @csrf

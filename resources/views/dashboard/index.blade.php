@@ -33,8 +33,10 @@
     <x-page-header title="Welcome to TeamBoard" subtitle="Internal announcement board, employee directory, and shared document hub.">
         <x-slot:actions>
             <span class="dash-greeting" data-dash-greeting aria-live="polite"></span>
-            <a href="{{ route('documents.create') }}" class="btn btn-secondary">Upload Document</a>
-            <a href="{{ route('announcements.create') }}" class="btn btn-primary">New Announcement</a>
+            @if (auth()->user()?->hasAnyRole(['admin', 'manager', 'hr', 'it_support']))
+                <a href="{{ route('documents.create') }}" class="btn btn-secondary">Upload Document</a>
+                <a href="{{ route('announcements.create') }}" class="btn btn-primary">New Announcement</a>
+            @endif
         </x-slot:actions>
     </x-page-header>
 
@@ -94,7 +96,7 @@
                             <h3>{{ data_get($document, 'title', 'TeamBoard Document') }}</h3>
                             <p class="text-muted">{{ data_get($document, 'file_type', 'PDF') }} &middot; {{ data_get($document, 'file_size', '1 MB') }}</p>
                         </div>
-                        <a class="dash-download" href="{{ route('documents.index') }}#document-{{ $documentId }}" aria-label="Download {{ data_get($document, 'title', 'document') }}">&#8595;</a>
+                        <a class="dash-download" href="{{ route('documents.show', $documentId) }}" aria-label="View {{ data_get($document, 'title', 'document') }}">&rarr;</a>
                     </article>
                 @endforeach
             </div>

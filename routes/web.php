@@ -27,9 +27,14 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::get('/first-signin', [AuthController::class, 'showFirstSignIn'])->name('first-signin.show');
+Route::post('/first-signin/verify', [AuthController::class, 'verifyFirstSignIn'])
+    ->middleware('throttle:10,1')
+    ->name('first-signin.verify');
 Route::post('/first-signin', [AuthController::class, 'completeFirstSignIn'])
     ->middleware('throttle:10,1')
     ->name('first-signin.complete');
+Route::post('/first-signin/reset', [AuthController::class, 'resetFirstSignIn'])
+    ->name('first-signin.reset');
 
 Route::post('/logout', [AuthController::class, 'logout'])
     ->middleware('auth')

@@ -17,6 +17,7 @@ class ExampleTest extends TestCase
         $this->get('/')->assertRedirect(route('login'));
 
         $admin = User::where('username', 'TB-NT001')->firstOrFail();
+        $admin->update(['must_set_password' => false]);
 
         $this->actingAs($admin)
             ->get('/')

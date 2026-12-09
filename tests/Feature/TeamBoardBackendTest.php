@@ -26,6 +26,7 @@ class TeamBoardBackendTest extends TestCase
         $this->seed();
 
         $admin = User::where('username', 'TB-NT001')->firstOrFail();
+        $admin->update(['must_set_password' => false]);
         $eng = Department::where('code', 'ENG')->firstOrFail();
         $it = Department::where('code', 'IT')->firstOrFail();
 
@@ -58,12 +59,32 @@ class TeamBoardBackendTest extends TestCase
             'subject_id' => $newStaff->id,
         ]);
 
-        // Complete first-time sign-in using unique username + invite code
+        // Step 1: Cannot set password before verifying username/email + one-time code
         $this->post(route('logout'));
 
+        $this->get(route('first-signin.show'))
+            ->assertOk()
+            ->assertDontSee('name="password"', false);
+
         $this->post(route('first-signin.complete'), [
+            'password' => 'MySecurePass!2026',
+            'password_confirmation' => 'MySecurePass!2026',
+        ])->assertRedirect(route('first-signin.show'));
+
+        // Step 1: Verify unique username + one-time code
+        $this->post(route('first-signin.verify'), [
             'login' => $newStaff->username,
             'code' => $capturedCode,
+        ])->assertRedirect(route('first-signin.show'));
+
+        // Step 2: Password fields now appear
+        $this->get(route('first-signin.show'))
+            ->assertOk()
+            ->assertSee('name="password"', false)
+            ->assertSee($newStaff->username);
+
+        // Step 2: Create personal password & sign in
+        $this->post(route('first-signin.complete'), [
             'password' => 'MySecurePass!2026',
             'password_confirmation' => 'MySecurePass!2026',
         ])->assertRedirect(route('dashboard'));
@@ -88,6 +109,7 @@ class TeamBoardBackendTest extends TestCase
         $this->seed();
 
         $uploader = User::where('username', 'TB-NT001')->firstOrFail();
+        $uploader->update(['must_set_password' => false]);
         $financeDept = Department::where('code', 'FIN')->firstOrFail();
         $financeMember = User::where('username', 'TB-AW001')->firstOrFail();
         $engOnlyMember = User::where('username', 'TB-TR001')->firstOrFail();
@@ -151,7 +173,9 @@ class TeamBoardBackendTest extends TestCase
         $this->seed();
 
         $author = User::where('username', 'TB-NT001')->firstOrFail();
+        $author->update(['must_set_password' => false]);
         $targetStaff = User::where('username', 'TB-RP001')->firstOrFail();
+        $targetStaff->update(['must_set_password' => false]);
         $otherStaff = User::where('username', 'TB-TR001')->firstOrFail();
 
         $this->actingAs($author)->post(route('announcements.store'), [
@@ -186,6 +210,7 @@ class TeamBoardBackendTest extends TestCase
         $this->seed();
 
         $employee = User::where('username', 'TB-TR001')->firstOrFail(); // Employee only (Engineering)
+        $employee->update(['must_set_password' => false]);
         $financeDoc = Document::where('title', 'Q4 Budget & Expense Reconciliation Bundle')->firstOrFail();
         $draftDoc = Document::where('status', 'draft')->firstOrFail();
         $publicDoc = Document::where('share_scope', 'all')->firstOrFail();

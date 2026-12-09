@@ -10,7 +10,9 @@ use App\Models\DocumentFile;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class DatabaseSeeder extends Seeder
 {
@@ -44,12 +46,13 @@ class DatabaseSeeder extends Seeder
             return [$d['code'] => $dept];
         });
 
-        // 3. Seed TeamBoard Group Staff Members (default password: "password")
+        // 3. Seed TeamBoard Group Staff Members (first-time sign-in with one-time code — no preset password)
         $staffData = [
             [
                 'name' => 'Ngulefac Terence',
                 'username' => 'TB-NT001',
                 'email' => 'ngulefac.terence@teamboard.local',
+                'invite_code' => 'TB2026NT',
                 'job_title' => 'Lead Backend Engineer',
                 'roles' => ['admin', 'manager', 'it_support'],
                 'phone' => '+237 677 104 220',
@@ -57,63 +60,24 @@ class DatabaseSeeder extends Seeder
                 'bio' => 'Leads backend architecture, Laravel APIs, database design, and intranet security for TeamBoard.',
                 'depts' => ['ENG', 'IT'],
             ],
-            [
-                'name' => 'Rooney Pheres',
-                'username' => 'TB-RP001',
-                'email' => 'rooney.pheres@teamboard.local',
-                'job_title' => 'Head of Human Resources',
-                'roles' => ['admin', 'hr', 'manager'],
-                'phone' => '+237 670 331 908',
-                'office_location' => 'Block A, Room 204',
-                'bio' => 'Oversees staff onboarding, employee directory governance, and internal company policies.',
-                'depts' => ['HR', 'OPS'],
-            ],
-            [
-                'name' => 'Ajie Wilbroade',
-                'username' => 'TB-AW001',
-                'email' => 'ajie.wilbroade@teamboard.local',
-                'job_title' => 'Senior Financial Analyst',
-                'roles' => ['manager', 'employee'],
-                'phone' => '+237 699 482 115',
-                'office_location' => 'Block B, Room 108',
-                'bio' => 'Manages departmental budgeting, quarterly financial reporting, and compliance documentation.',
-                'depts' => ['FIN', 'OPS'],
-            ],
-            [
-                'name' => 'Tsopa Richmond',
-                'username' => 'TB-TR001',
-                'email' => 'tsopa.richmond@teamboard.local',
-                'job_title' => 'Frontend & UI Engineer',
-                'roles' => ['employee'],
-                'phone' => '+237 674 889 301',
-                'office_location' => 'Tech Wing, Desk 07',
-                'bio' => 'Builds responsive, accessible intranet interfaces and client-side interactions.',
-                'depts' => ['ENG'],
-            ],
-            [
-                'name' => 'Tangwe Marino',
-                'username' => 'TB-TM001',
-                'email' => 'tangwe.marino@teamboard.local',
-                'job_title' => 'Systems & Operations Coordinator',
-                'roles' => ['manager', 'it_support'],
-                'phone' => '+237 678 902 514',
-                'office_location' => 'Block C, Room 101',
-                'bio' => 'Coordinates office operations, IT helpdesk support, and internal document workflows.',
-                'depts' => ['IT', 'OPS'],
-            ],
         ];
 
-        $users = collect($staffData)->mapWithKeys(function (array $item) use ($departments): array {
+        $credentialRows = [];
+
+        $users = collect($staffData)->mapWithKeys(function (array $item) use ($departments, &$credentialRows): array {
             $deptCodes = $item['depts'];
             $roleSlugs = $item['roles'];
-            unset($item['depts'], $item['roles']);
+            $inviteCode = $item['invite_code'];
+            unset($item['depts'], $item['roles'], $item['invite_code']);
 
             $user = User::firstOrCreate(
                 ['email' => $item['email']],
                 array_merge($item, [
-                    'password' => 'password',
-                    'must_set_password' => false,
-                    'email_verified_at' => now(),
+                    'password' => Hash::make(Str::random(40)),
+                    'invite_code_hash' => Hash::make($inviteCode),
+                    'invite_code_expires_at' => now()->addDays(7),
+                    'must_set_password' => true,
+                    'email_verified_at' => null,
                 ])
             );
 
@@ -121,8 +85,15 @@ class DatabaseSeeder extends Seeder
             $deptIds = collect($deptCodes)->map(fn (string $code) => $departments[$code]->id)->all();
             $user->departments()->sync($deptIds);
 
+            $credentialRows[] = [$user->name, $user->username, $user->email, $inviteCode];
+
             return [$item['username'] => $user];
         });
+
+        if ($this->command) {
+            $this->command->info('Seeded TeamBoard staff (use /first-signin to verify code & set password):');
+            $this->command->table(['Name', 'Username', 'Email', 'First-Time Code'], $credentialRows);
+        }
 
         // 4. Seed Announcements with Normalized Target Pivot Relationships
         if (Announcement::count() === 0) {

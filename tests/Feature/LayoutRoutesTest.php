@@ -20,6 +20,7 @@ class LayoutRoutesTest extends TestCase
         }
 
         $admin = User::where('username', 'TB-NT001')->firstOrFail();
+        $admin->update(['must_set_password' => false]);
 
         $protectedRoutes = [
             '/',

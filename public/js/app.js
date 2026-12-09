@@ -150,6 +150,33 @@
                 });
             }
         });
+
+        // 5. Night Mode Toggle (persists in localStorage)
+        var themeButtons = document.querySelectorAll('[data-theme-toggle]');
+
+        function syncThemeButtons() {
+            var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+            themeButtons.forEach(function (btn) {
+                btn.setAttribute('aria-pressed', String(isDark));
+                btn.setAttribute('title', isDark ? 'Switch to light mode' : 'Switch to dark mode');
+            });
+        }
+
+        themeButtons.forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+                var next = isDark ? 'light' : 'dark';
+                document.documentElement.setAttribute('data-theme', next);
+                try {
+                    localStorage.setItem('teamboard_theme', next);
+                } catch (e) {
+                    // Ignore storage errors
+                }
+                syncThemeButtons();
+            });
+        });
+
+        syncThemeButtons();
     });
 })();
 

@@ -47,6 +47,176 @@
     --radius-lg: 14px;
     --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
     --shadow-md: 0 10px 25px rgba(15, 23, 42, 0.08);
+    color-scheme: light;
+}
+
+/* ==========================================================================
+   Night Mode — Calm Warm-Neutral Charcoal Palette (No Neon / No Pure Black)
+   ========================================================================== */
+
+html[data-theme="dark"] {
+    color-scheme: dark;
+
+    /* Toned-down Brand Accents */
+    --brand-50: rgba(99, 102, 241, 0.14);
+    --brand-100: rgba(99, 102, 241, 0.22);
+    --brand-500: #6366f1;
+    --brand-600: #585ce5;
+    --brand-700: #818cf8;
+    --brand-900: #c7d2fe;
+
+    /* Warm-Neutral Charcoal Surfaces */
+    --bg-page: #121417;
+    --bg-surface: #191c21;
+    --bg-subtle: #22262e;
+    --border-color: #2a2f3a;
+    --border-strong: #373e4c;
+    --text-primary: #e5e8ee;
+    --text-secondary: #a8b1c0;
+    --text-muted: #7b8494;
+
+    /* Desaturated Semantic Tints */
+    --success-bg: rgba(16, 185, 129, 0.12);
+    --success-border: rgba(16, 185, 129, 0.28);
+    --success-text: #6ee7b7;
+
+    --danger-bg: rgba(244, 63, 94, 0.13);
+    --danger-border: rgba(244, 63, 94, 0.30);
+    --danger-text: #fda4af;
+
+    --warning-bg: rgba(245, 158, 11, 0.13);
+    --warning-border: rgba(245, 158, 11, 0.30);
+    --warning-text: #fcd34d;
+
+    --info-bg: rgba(56, 189, 248, 0.12);
+    --info-border: rgba(56, 189, 248, 0.28);
+    --info-text: #7dd3fc;
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --shadow-md: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+
+html[data-theme="dark"] a {
+    color: #93a3f8;
+}
+
+html[data-theme="dark"] a:hover {
+    color: #b4c0fc;
+}
+
+html[data-theme="dark"] .btn-primary,
+html[data-theme="dark"] .btn-primary:hover {
+    color: #ffffff;
+}
+
+html[data-theme="dark"] .btn-primary:hover {
+    background: #4b4fd6;
+}
+
+html[data-theme="dark"] .nav-link.is-active {
+    color: #c7d2fe;
+}
+
+html[data-theme="dark"] .brand-link,
+html[data-theme="dark"] .brand-link:hover {
+    color: var(--text-primary);
+}
+
+html[data-theme="dark"] .status-dot {
+    background: #34d399;
+}
+
+html[data-theme="dark"] .sidebar-backdrop {
+    background: rgba(0, 0, 0, 0.65);
+}
+
+/* Harmonized Dark Overrides for Page-Specific Accents */
+html[data-theme="dark"] .ann-card-pinned {
+    background: #1c2029;
+}
+
+html[data-theme="dark"] .da-table tbody tr:hover {
+    background: #1f232b;
+}
+
+html[data-theme="dark"] .da-badge-pdf,
+html[data-theme="dark"] .doc-show-ext-pdf {
+    background: rgba(239, 68, 68, 0.16);
+    color: #fca5a5;
+}
+
+html[data-theme="dark"] .da-badge-docx,
+html[data-theme="dark"] .doc-show-ext-docx {
+    background: rgba(59, 130, 246, 0.16);
+    color: #93c5fd;
+}
+
+html[data-theme="dark"] .da-badge-xlsx,
+html[data-theme="dark"] .doc-show-ext-xlsx {
+    background: rgba(34, 197, 94, 0.16);
+    color: #86efac;
+}
+
+html[data-theme="dark"] .da-badge-pptx,
+html[data-theme="dark"] .doc-show-ext-pptx {
+    background: rgba(249, 115, 22, 0.16);
+    color: #fdba74;
+}
+
+html[data-theme="dark"] .da-badge-png,
+html[data-theme="dark"] .da-badge-jpg,
+html[data-theme="dark"] .doc-show-ext-png,
+html[data-theme="dark"] .doc-show-ext-jpg,
+html[data-theme="dark"] .role-pill-hr,
+html[data-theme="dark"] .role-hr,
+html[data-theme="dark"] .da-aud-staff {
+    background: rgba(168, 85, 247, 0.16) !important;
+    color: #d8b4fe !important;
+}
+
+/* Minimal Monochrome Theme Toggle Button */
+.theme-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-color);
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: 0;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.theme-toggle-btn:hover {
+    background: var(--bg-subtle);
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+}
+
+.theme-toggle-btn svg {
+    width: 17px;
+    height: 17px;
+}
+
+.theme-icon-sun {
+    display: none;
+}
+
+html[data-theme="dark"] .theme-icon-moon {
+    display: none;
+}
+
+html[data-theme="dark"] .theme-icon-sun {
+    display: block;
+}
+
+.guest-theme-corner {
+    position: fixed;
+    top: 16px;
+    right: 16px;
 }
 
 /* Base Reset */

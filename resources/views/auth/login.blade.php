@@ -2,31 +2,75 @@
 
 @section('title', 'Sign In')
 
-@section('content')
-    <div class="form-stack">
-        <div>
-            <h1 class="page-title" style="font-size: 20px;">Sign in to your account</h1>
-            <p class="page-subtitle">Use your company email and password.</p>
-        </div>
+@push('styles')
+    <link rel="stylesheet" href="{{ asset('css/auth/login.css') }}">
+@endpush
 
-        {{-- TODO (Frontend Member 1): Complete login form with client-side JS validation & password visibility toggle --}}
-        <form method="POST" action="{{ route('login') }}" class="form-stack" novalidate>
+@push('scripts')
+    <script src="{{ asset('js/auth/login.js') }}" defer></script>
+@endpush
+
+@section('content')
+    <div class="login-shell">
+        <header class="login-heading">
+            <h1 class="page-title">Sign in to TeamBoard</h1>
+            <p class="page-subtitle">Use your company email and password.</p>
+        </header>
+
+        @if (session('info'))
+            <div class="login-alert" role="status">{{ session('info') }}</div>
+        @endif
+
+        <form method="POST" action="{{ route('login') }}" class="login-form form-stack" novalidate>
             @csrf
+
             <div class="form-group">
                 <label for="email" class="form-label">Email address</label>
-                <input id="email" name="email" type="email" class="form-control" required autocomplete="email">
+                <input id="email"
+                       name="email"
+                       type="email"
+                       class="form-control"
+                       value="{{ old('email', '') }}"
+                       required
+                       autocomplete="email"
+                       aria-describedby="email-error">
+                <p id="email-error" class="form-error login-error" data-validation-error aria-live="polite">
+                    @error('email'){{ $message }}@enderror
+                </p>
             </div>
 
             <div class="form-group">
                 <label for="password" class="form-label">Password</label>
-                <input id="password" name="password" type="password" class="form-control" required autocomplete="current-password">
+                <div class="login-password-field">
+                    <input id="password"
+                           name="password"
+                           type="password"
+                           class="form-control"
+                           required
+                           autocomplete="current-password"
+                           aria-describedby="password-error">
+                    <button type="button" class="login-password-toggle" data-password-toggle="password" aria-label="Show password" aria-pressed="false">
+                        Show
+                    </button>
+                </div>
+                <p id="password-error" class="form-error login-error" data-validation-error aria-live="polite">
+                    @error('password'){{ $message }}@enderror
+                </p>
+            </div>
+
+            <div class="login-options">
+                <label class="login-check" for="remember">
+                    <input id="remember" name="remember" type="checkbox" value="1" @checked(old('remember'))>
+                    <span>Remember me</span>
+                </label>
+                <a href="{{ route('register') }}">Create an account</a>
             </div>
 
             <button type="submit" class="btn btn-primary btn-block">Sign In</button>
         </form>
 
-        <p class="text-muted text-center">
-            Need an account? <a href="{{ route('register') }}">Register</a>
+        <p class="login-register-link text-muted">
+            Need access? <a href="{{ route('register') }}">Register here</a>
         </p>
     </div>
 @endsection

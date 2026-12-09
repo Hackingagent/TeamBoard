@@ -21,7 +21,8 @@ class LayoutRoutesTest extends TestCase
             '/announcements/1/edit',
             '/documents',
             '/documents/create',
-            '/admin',
+            '/departments',
+            '/departments/1',
         ];
 
         foreach ($routes as $uri) {

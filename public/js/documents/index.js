@@ -15,12 +15,11 @@ document.addEventListener('DOMContentLoaded', function () {
         var visibleCount = 0;
 
         rows.forEach(function (row) {
-            var title = (row.getAttribute('data-title') || '').toLowerCase();
-            var uploader = (row.getAttribute('data-uploader') || '').toLowerCase();
+            var searchMeta = (row.getAttribute('data-search') || '').toLowerCase();
             var category = (row.getAttribute('data-category') || '').toLowerCase();
 
             var matchesCategory = activeCategory === 'all' || category === activeCategory;
-            var matchesSearch = !query || title.includes(query) || uploader.includes(query) || category.includes(query);
+            var matchesSearch = !query || searchMeta.includes(query) || category.includes(query);
             var isVisible = matchesCategory && matchesSearch;
 
             row.style.display = isVisible ? '' : 'none';

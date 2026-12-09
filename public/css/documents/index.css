@@ -254,6 +254,119 @@
     color: var(--text-secondary, #475569);
 }
 
+/* Multi-File & Audience Listing */
+.da-doc-title-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.da-file-count {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--da-text-muted);
+    background: var(--da-subtle);
+    padding: 0.12rem 0.5rem;
+    border-radius: 999px;
+}
+
+.da-doc-desc {
+    margin: 0.25rem 0 0.5rem;
+    font-size: 0.8rem;
+    color: var(--da-text-muted);
+}
+
+.da-file-list {
+    list-style: none;
+    margin: 0.45rem 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.da-file-item {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    font-size: 0.8rem;
+}
+
+.da-file-link {
+    font-weight: 600;
+    color: var(--da-primary);
+}
+
+.da-file-link:hover {
+    text-decoration: underline;
+}
+
+.da-file-size {
+    color: var(--da-text-muted);
+    font-size: 0.75rem;
+}
+
+.da-cat-chip {
+    display: inline-flex;
+    padding: 0.2rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: var(--da-subtle);
+    color: var(--text-secondary, #475569);
+}
+
+.da-audience-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.da-aud-pill {
+    display: inline-flex;
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.73rem;
+    font-weight: 600;
+}
+
+.da-aud-all {
+    background: var(--success-bg, #ecfdf5);
+    color: var(--success-text, #065f46);
+}
+
+.da-aud-dept {
+    background: var(--brand-50, #eef2ff);
+    color: var(--brand-700, #4338ca);
+}
+
+.da-aud-role {
+    background: var(--warning-bg, #fffbeb);
+    color: var(--warning-text, #92400e);
+}
+
+.da-aud-staff {
+    background: #f3e8ff;
+    color: #7e22ce;
+}
+
+.da-uploader-name {
+    font-weight: 600;
+    font-size: 0.85rem;
+}
+
+.da-upload-date {
+    font-size: 0.78rem;
+    color: var(--da-text-muted);
+}
+
+.da-action-group {
+    display: flex;
+    gap: 0.4rem;
+}
+
 /* Delete Confirmation Modal */
 .da-modal-backdrop {
     display: none;

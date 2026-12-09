@@ -1,14 +1,15 @@
 <?php
 
+use App\Http\Controllers\AnnouncementController;
+use App\Http\Controllers\DepartmentController;
+use App\Http\Controllers\DirectoryController;
 use App\Http\Controllers\DocumentController;
 use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
-| TeamBoard Web Routes (Layout & Frontend Starter Routes)
+| TeamBoard Web Routes
 |--------------------------------------------------------------------------
-| Backend Lead will replace these view closures with Resource Controllers,
-| Form Request validation, and auth/role middleware as backend modules land.
 */
 
 // Dashboard (Frontend Member 1)
@@ -22,18 +23,35 @@ Route::post('/logout', function () {
 })->name('logout');
 Route::view('/profile', 'profile.show')->name('profile.show');
 
-// Employee Directory (Frontend Member 2)
+// Employee Directory & Staff/Admin Management (Frontend Member 2)
 Route::prefix('directory')->name('directory.')->group(function () {
-    Route::view('/', 'directory.index')->name('index');
-    Route::view('/{id}', 'directory.show')->name('show');
+    Route::get('/', [DirectoryController::class, 'index'])->name('index');
+    Route::post('/', [DirectoryController::class, 'store'])->name('store');
+    Route::get('/{id}', [DirectoryController::class, 'show'])->name('show');
+    Route::put('/{id}/assignments', [DirectoryController::class, 'updateAssignments'])->name('assignments.update');
+});
+
+// Departments Management
+Route::prefix('departments')->name('departments.')->group(function () {
+    Route::get('/', [DepartmentController::class, 'index'])->name('index');
+    Route::post('/', [DepartmentController::class, 'store'])->name('store');
+    Route::get('/{id}', [DepartmentController::class, 'show'])->name('show');
+    Route::put('/{id}', [DepartmentController::class, 'update'])->name('update');
+    Route::delete('/{id}', [DepartmentController::class, 'destroy'])->name('destroy');
+    Route::post('/{id}/members', [DepartmentController::class, 'syncMembers'])->name('members.sync');
+    Route::delete('/{id}/members/{userId}', [DepartmentController::class, 'removeMember'])->name('members.remove');
 });
 
 // Announcements / Notice Board (Frontend Member 3)
 Route::prefix('announcements')->name('announcements.')->group(function () {
-    Route::view('/', 'announcements.index')->name('index');
-    Route::view('/create', 'announcements.create')->name('create');
-    Route::view('/{id}', 'announcements.show')->name('show');
-    Route::view('/{id}/edit', 'announcements.edit')->name('edit');
+    Route::get('/', [AnnouncementController::class, 'index'])->name('index');
+    Route::get('/create', [AnnouncementController::class, 'create'])->name('create');
+    Route::post('/', [AnnouncementController::class, 'store'])->name('store');
+    Route::get('/{id}', [AnnouncementController::class, 'show'])->name('show');
+    Route::get('/{id}/edit', [AnnouncementController::class, 'edit'])->name('edit');
+    Route::put('/{id}', [AnnouncementController::class, 'update'])->name('update');
+    Route::delete('/{id}', [AnnouncementController::class, 'destroy'])->name('destroy');
+    Route::post('/{id}/acknowledge', [AnnouncementController::class, 'acknowledge'])->name('acknowledge');
 });
 
 // Shared Documents (Frontend Member 4)
@@ -41,11 +59,6 @@ Route::prefix('documents')->name('documents.')->group(function () {
     Route::get('/', [DocumentController::class, 'index'])->name('index');
     Route::get('/create', [DocumentController::class, 'create'])->name('create');
     Route::post('/', [DocumentController::class, 'store'])->name('store');
-    Route::get('/{id}/download', [DocumentController::class, 'download'])->name('download');
+    Route::get('/{id}/download/{fileId?}', [DocumentController::class, 'download'])->name('download');
     Route::delete('/{id}', [DocumentController::class, 'destroy'])->name('destroy');
-});
-
-// Admin Panel (Frontend Member 4)
-Route::prefix('admin')->name('admin.')->group(function () {
-    Route::view('/', 'admin.index')->name('index');
 });

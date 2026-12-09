@@ -1,0 +1,26 @@
+.dash-greeting { align-self: center; color: var(--text-secondary); font-size: 13px; }
+.dash-stats { margin-top: 0; }
+.dash-content { align-items: start; }
+.dash-announcements { display: flex; flex-direction: column; }
+.dash-announcement { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--border-color); }
+.dash-announcement:first-child { padding-top: 4px; }
+.dash-announcement-main { min-width: 0; flex: 1; }
+.dash-announcement-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; color: var(--text-muted); font-size: 12px; }
+.dash-announcement h3, .dash-document h3 { margin: 0; font-size: 14px; }
+.dash-announcement p { margin: 4px 0 0; font-size: 12px; }
+.dash-announcement-link { flex-shrink: 0; font-size: 13px; font-weight: 700; }
+.dash-view-all { display: inline-block; margin-top: 14px; font-size: 13px; font-weight: 700; }
+.dash-documents { display: flex; flex-direction: column; }
+.dash-document { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border-color); }
+.dash-document:last-child { border-bottom: 0; }
+.dash-file-icon { width: 38px; height: 38px; border-radius: var(--radius-sm); display: inline-flex; align-items: center; justify-content: center; background: var(--brand-50); color: var(--brand-700); font-size: 10px; font-weight: 800; }
+.dash-document-main { min-width: 0; flex: 1; }
+.dash-document-main h3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dash-document-main p { margin: 3px 0 0; font-size: 12px; }
+.dash-download { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border-color); border-radius: var(--radius-sm); }
+.dash-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.dash-action { min-height: 72px; display: flex; align-items: center; justify-content: center; gap: 9px; border: 1px solid var(--border-color); border-radius: var(--radius-md); color: var(--text-primary); background: var(--bg-surface); }
+.dash-action:hover { background: var(--brand-50); border-color: var(--brand-100); color: var(--brand-700); }
+.dash-action span { width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--brand-100); }
+@media (max-width: 900px) { .dash-content { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .dash-greeting { display: none; } .dash-actions { grid-template-columns: 1fr; } }

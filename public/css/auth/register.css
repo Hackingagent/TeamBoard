@@ -17,3 +17,4 @@
 .reg-login-link { margin: 16px 0 0; text-align: center; font-size: 13px; }
 .reg-form .form-control.is-invalid { border-color: var(--danger-border); background: var(--danger-bg); }
 @media (max-width: 640px) { .reg-grid { grid-template-columns: 1fr; } }
+/* Page-specific styles for auth/register.blade.php */

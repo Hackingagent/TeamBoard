@@ -18,3 +18,4 @@
 .prof-info-form .form-control.is-invalid, .prof-password-form .form-control.is-invalid { border-color: var(--danger-border); background: var(--danger-bg); }
 @media (max-width: 980px) { .prof-layout { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .prof-grid-two { grid-template-columns: 1fr; } .prof-form-actions { flex-direction: column-reverse; } .prof-form-actions .btn { width: 100%; } }
+/* Page-specific styles for profile/show.blade.php */

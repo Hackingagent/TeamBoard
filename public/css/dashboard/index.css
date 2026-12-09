@@ -24,3 +24,4 @@
 .dash-action span { width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--brand-100); }
 @media (max-width: 900px) { .dash-content { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .dash-greeting { display: none; } .dash-actions { grid-template-columns: 1fr; } }
+/* Page-specific styles for dashboard/index.blade.php */

@@ -1,0 +1,305 @@
+/* ==========================================================================
+   TeamBoard — Document Library Styles (public/css/documents/index.css)
+   Matches TeamBoard global design tokens from public/css/app.css
+   ========================================================================== */
+
+:root {
+    --da-primary: var(--brand-600, #4f46e5);
+    --da-primary-hover: var(--brand-700, #4338ca);
+    --da-primary-soft: var(--brand-50, #eef2ff);
+    --da-surface: var(--bg-surface, #ffffff);
+    --da-subtle: var(--bg-subtle, #f1f5f9);
+    --da-border: var(--border-color, #e2e8f0);
+    --da-border-strong: var(--border-strong, #cbd5e1);
+    --da-text: var(--text-primary, #0f172a);
+    --da-text-muted: var(--text-muted, #64748b);
+    --da-success: #10b981;
+    --da-danger: #e11d48;
+    --da-danger-hover: #be123c;
+}
+
+.da-container {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+/* Header */
+.da-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.da-title {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--da-text);
+}
+
+/* Buttons */
+.da-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0.55rem 1rem;
+    border-radius: var(--radius-sm, 6px);
+    font-size: 0.875rem;
+    font-weight: 600;
+    font-family: inherit;
+    border: 1px solid transparent;
+    cursor: pointer;
+    text-decoration: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.da-btn-sm {
+    padding: 0.35rem 0.7rem;
+    font-size: 0.8rem;
+}
+
+.da-btn-primary {
+    background: var(--da-primary);
+    color: #ffffff;
+}
+
+.da-btn-primary:hover {
+    background: var(--da-primary-hover);
+    color: #ffffff;
+}
+
+.da-btn-outline {
+    background: var(--da-surface);
+    color: var(--da-text);
+    border-color: var(--da-border-strong);
+}
+
+.da-btn-outline:hover {
+    background: var(--da-subtle);
+    color: var(--da-text);
+}
+
+.da-btn-danger {
+    background: var(--da-danger);
+    color: #ffffff;
+}
+
+.da-btn-danger:hover {
+    background: var(--da-danger-hover);
+    color: #ffffff;
+}
+
+/* Toolbar: Search & Category Pills */
+.da-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1rem;
+    background: var(--da-surface);
+    border: 1px solid var(--da-border);
+    border-radius: var(--radius-lg, 14px);
+    padding: 0.9rem 1.1rem;
+    box-shadow: var(--shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.05));
+}
+
+.da-search-box {
+    flex: 1 1 260px;
+    max-width: 380px;
+}
+
+.da-search-input {
+    width: 100%;
+    padding: 0.55rem 0.85rem;
+    border: 1px solid var(--da-border-strong);
+    border-radius: var(--radius-sm, 6px);
+    font-size: 0.875rem;
+    font-family: inherit;
+    color: var(--da-text);
+    background: var(--bg-page, #f8fafc);
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.da-search-input:focus {
+    background: var(--da-surface);
+    border-color: var(--da-primary);
+}
+
+.da-pills {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.da-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.38rem 0.85rem;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text-secondary, #475569);
+    background: var(--da-subtle);
+    border: 1px solid transparent;
+    text-decoration: none;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.da-pill:hover {
+    background: var(--brand-100, #e0e7ff);
+    color: var(--da-primary-hover);
+}
+
+.da-pill.active {
+    background: var(--da-primary);
+    color: #ffffff;
+}
+
+/* Card & Responsive Table */
+.da-card {
+    background: var(--da-surface);
+    border: 1px solid var(--da-border);
+    border-radius: var(--radius-lg, 14px);
+    box-shadow: var(--shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.05));
+    overflow: hidden;
+}
+
+.da-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.da-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+}
+
+.da-table thead th {
+    padding: 0.85rem 1rem;
+    text-align: left;
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--da-text-muted);
+    background: var(--bg-page, #f8fafc);
+    border-bottom: 1px solid var(--da-border);
+    white-space: nowrap;
+}
+
+.da-table tbody td {
+    padding: 0.9rem 1rem;
+    border-bottom: 1px solid var(--da-border);
+    color: var(--da-text);
+    vertical-align: middle;
+}
+
+.da-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.da-table tbody tr:hover {
+    background: #f8fafc;
+}
+
+/* File Type Badges */
+.da-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 48px;
+    padding: 0.22rem 0.55rem;
+    border-radius: 6px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.da-badge-pdf {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.da-badge-docx {
+    background: #dbeafe;
+    color: #1d4ed8;
+}
+
+.da-badge-xlsx {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.da-badge-pptx {
+    background: #ffedd5;
+    color: #c2410c;
+}
+
+.da-badge-png,
+.da-badge-jpg {
+    background: #f3e8ff;
+    color: #7e22ce;
+}
+
+.da-badge-default {
+    background: var(--da-subtle);
+    color: var(--text-secondary, #475569);
+}
+
+/* Delete Confirmation Modal */
+.da-modal-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: rgba(15, 23, 42, 0.55);
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+}
+
+.da-modal-backdrop.is-open {
+    display: flex;
+}
+
+.da-modal {
+    width: 100%;
+    max-width: 440px;
+    background: var(--da-surface);
+    border: 1px solid var(--da-border);
+    border-radius: var(--radius-lg, 14px);
+    padding: 1.5rem;
+    box-shadow: var(--shadow-md, 0 10px 25px rgba(15, 23, 42, 0.14));
+}
+
+.da-modal-title {
+    margin: 0 0 0.5rem;
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--da-text);
+}
+
+.da-modal-actions {
+    margin-top: 1.25rem;
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.65rem;
+}
+
+@media (max-width: 640px) {
+    .da-toolbar {
+        padding: 0.75rem;
+    }
+
+    .da-search-box {
+        max-width: 100%;
+    }
+}

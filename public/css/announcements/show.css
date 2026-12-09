@@ -58,6 +58,38 @@
     margin-bottom: 0;
 }
 
+.ann-show-body h2 {
+    margin: 16px 0 8px;
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.ann-show-body h3 {
+    margin: 14px 0 6px;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.ann-show-body ul,
+.ann-show-body ol {
+    margin: 0 0 14px;
+    padding-left: 24px;
+}
+
+.ann-show-body blockquote {
+    margin: 12px 0;
+    padding: 10px 16px;
+    border-left: 3px solid var(--brand-600);
+    background: var(--bg-page);
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+.ann-show-body a {
+    text-decoration: underline;
+}
+
 .ann-show-audience {
     display: flex;
     align-items: center;

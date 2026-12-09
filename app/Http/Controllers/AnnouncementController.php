@@ -7,6 +7,7 @@ use App\Models\ActivityLog;
 use App\Models\Announcement;
 use App\Models\Department;
 use App\Models\User;
+use App\Support\HtmlSanitizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -82,9 +83,16 @@ class AnnouncementController extends Controller
             }
         }
 
+        $sanitizedBody = HtmlSanitizer::clean($validated['body']);
+        if (mb_strlen(trim(strip_tags($sanitizedBody))) < 20) {
+            return back()
+                ->withErrors(['body' => 'Announcement content must be at least 20 characters of text.'])
+                ->withInput();
+        }
+
         $announcement = Announcement::create([
             'title' => $validated['title'],
-            'body' => $validated['body'],
+            'body' => $sanitizedBody,
             'category' => $validated['category'],
             'status' => $validated['status'],
             'priority' => $validated['priority'],
@@ -200,9 +208,16 @@ class AnnouncementController extends Controller
             }
         }
 
+        $sanitizedBody = HtmlSanitizer::clean($validated['body']);
+        if (mb_strlen(trim(strip_tags($sanitizedBody))) < 20) {
+            return back()
+                ->withErrors(['body' => 'Announcement content must be at least 20 characters of text.'])
+                ->withInput();
+        }
+
         $announcement->update([
             'title' => $validated['title'],
-            'body' => $validated['body'],
+            'body' => $sanitizedBody,
             'category' => $validated['category'],
             'status' => $validated['status'],
             'priority' => $validated['priority'],

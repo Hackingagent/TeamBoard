@@ -1162,6 +1162,123 @@ a:hover {
 }
 
 /* ==========================================================================
+   Rich Text Editor (<x-rich-editor>) — MS Word-Style Formatting Toolbar
+   ========================================================================== */
+
+.rte-wrapper {
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--bg-surface);
+    overflow: hidden;
+    transition: border-color 0.15s ease;
+}
+
+.rte-wrapper:focus-within {
+    border-color: var(--brand-500);
+}
+
+.rte-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 8px 10px;
+    background: var(--bg-page);
+    border-bottom: 1px solid var(--border-color);
+}
+
+.rte-select {
+    height: 30px;
+    padding: 0 8px;
+    border: 1px solid var(--border-color);
+    border-radius: 5px;
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    font-size: 12.5px;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.rte-btn {
+    height: 30px;
+    min-width: 30px;
+    padding: 0 8px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 13px;
+    font-family: inherit;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.rte-btn:hover {
+    background: var(--bg-subtle);
+    border-color: var(--border-color);
+}
+
+.rte-btn.is-active {
+    background: var(--brand-50);
+    color: var(--brand-700);
+    border-color: var(--brand-500);
+}
+
+.rte-divider {
+    width: 1px;
+    height: 20px;
+    background: var(--border-color);
+    margin: 0 3px;
+}
+
+.rte-editor {
+    min-height: 220px;
+    padding: 14px 16px;
+    font-size: 15px;
+    line-height: 1.65;
+    color: var(--text-primary);
+    outline: none;
+}
+
+.rte-editor:empty::before {
+    content: attr(data-placeholder);
+    color: var(--text-muted);
+    pointer-events: none;
+}
+
+.rte-editor h2 {
+    margin: 12px 0 6px;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.rte-editor h3 {
+    margin: 10px 0 6px;
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.rte-editor p {
+    margin: 0 0 10px;
+}
+
+.rte-editor ul,
+.rte-editor ol {
+    margin: 0 0 10px;
+    padding-left: 24px;
+}
+
+.rte-editor blockquote {
+    margin: 10px 0;
+    padding: 8px 14px;
+    border-left: 3px solid var(--brand-600);
+    background: var(--bg-page);
+    color: var(--text-secondary);
+}
+
+/* ==========================================================================
    Responsive Breakpoints
    ========================================================================== */
 

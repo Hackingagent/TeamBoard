@@ -37,7 +37,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 document.getElementById('errAnnCategory').textContent = 'Please select a category.';
                 hasError = true;
             }
-            if (!bodyEl || bodyEl.value.trim().length < 20) {
+            var plainBody = bodyEl ? bodyEl.value.replace(/<[^>]*>/g, '').trim() : '';
+            if (plainBody.length < 20) {
                 document.getElementById('errAnnBody').textContent = 'Announcement body must be at least 20 characters.';
                 hasError = true;
             }

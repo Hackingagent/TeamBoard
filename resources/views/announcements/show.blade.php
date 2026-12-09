@@ -47,11 +47,7 @@
         </header>
 
         <div class="ann-show-body">
-            @foreach (preg_split("/\r\n|\n|\r/", trim($announcement->body)) as $paragraph)
-                @if (trim($paragraph) !== '')
-                    <p>{{ $paragraph }}</p>
-                @endif
-            @endforeach
+            {!! \App\Support\HtmlSanitizer::clean($announcement->body) !!}
         </div>
 
         {{-- Target Audience / Sent To (Shown on View) --}}

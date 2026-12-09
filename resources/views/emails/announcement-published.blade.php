@@ -27,7 +27,7 @@
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f8fafc; border-left:4px solid #4f46e5; border-radius:8px; margin-bottom:24px;">
         <tr>
             <td style="padding:18px 20px; font-size:15px; color:#334155; line-height:1.65;">
-                {!! nl2br(e(\Illuminate\Support\Str::limit($announcement->body, 480))) !!}
+                {!! nl2br(e(\Illuminate\Support\Str::limit(strip_tags($announcement->body), 480))) !!}
             </td>
         </tr>
     </table>

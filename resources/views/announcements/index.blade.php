@@ -76,7 +76,7 @@
                             <a href="{{ route('announcements.show', $notice->id) }}">{{ $notice->title }}</a>
                         </h3>
 
-                        <p class="ann-card-excerpt">{{ \Illuminate\Support\Str::limit($notice->body, 150) }}</p>
+                        <p class="ann-card-excerpt">{{ \Illuminate\Support\Str::limit(strip_tags($notice->body), 150) }}</p>
 
                         <div class="ann-card-footer">
                             <span class="ann-meta">
@@ -119,7 +119,7 @@
                         <a href="{{ route('announcements.show', $notice->id) }}">{{ $notice->title }}</a>
                     </h3>
 
-                    <p class="ann-card-excerpt">{{ \Illuminate\Support\Str::limit($notice->body, 180) }}</p>
+                    <p class="ann-card-excerpt">{{ \Illuminate\Support\Str::limit(strip_tags($notice->body), 180) }}</p>
 
                     <div class="ann-card-footer">
                         <span class="ann-meta">

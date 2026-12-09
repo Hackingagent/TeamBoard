@@ -177,6 +177,71 @@
         });
 
         syncThemeButtons();
+
+        // 6. Rich Text Editor (<x-rich-editor>)
+        document.querySelectorAll('[data-rte-wrapper]').forEach(function (wrapper) {
+            var editor = wrapper.querySelector('[data-rte-editor]');
+            var input = wrapper.querySelector('[data-rte-input]');
+            var blockSelect = wrapper.querySelector('[data-rte-block]');
+            var counterId = editor ? editor.getAttribute('data-rte-counter') : null;
+            var counterEl = counterId ? document.getElementById(counterId) : null;
+
+            if (!editor || !input) return;
+
+            function syncToTextarea() {
+                input.value = editor.innerHTML;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                if (counterEl) {
+                    var plainLen = (editor.innerText || editor.textContent || '').trim().length;
+                    counterEl.textContent = plainLen + ' characters (min 20)';
+                }
+            }
+
+            wrapper.querySelectorAll('[data-rte-cmd]').forEach(function (btn) {
+                btn.addEventListener('mousedown', function (event) {
+                    event.preventDefault();
+                });
+                btn.addEventListener('click', function () {
+                    var cmd = btn.getAttribute('data-rte-cmd');
+                    editor.focus();
+                    document.execCommand(cmd, false, null);
+                    syncToTextarea();
+                });
+            });
+
+            if (blockSelect) {
+                blockSelect.addEventListener('change', function () {
+                    editor.focus();
+                    document.execCommand('formatBlock', false, blockSelect.value);
+                    syncToTextarea();
+                });
+            }
+
+            var linkBtn = wrapper.querySelector('[data-rte-link]');
+            if (linkBtn) {
+                linkBtn.addEventListener('mousedown', function (event) {
+                    event.preventDefault();
+                });
+                linkBtn.addEventListener('click', function () {
+                    var url = window.prompt('Enter link URL (https://...):', 'https://');
+                    if (url && /^(https?:\/\/|mailto:|\/)/i.test(url.trim())) {
+                        editor.focus();
+                        document.execCommand('createLink', false, url.trim());
+                        syncToTextarea();
+                    }
+                });
+            }
+
+            editor.addEventListener('input', syncToTextarea);
+            editor.addEventListener('blur', syncToTextarea);
+
+            var parentForm = wrapper.closest('form');
+            if (parentForm) {
+                parentForm.addEventListener('submit', syncToTextarea);
+            }
+
+            syncToTextarea();
+        });
     });
 })();
 

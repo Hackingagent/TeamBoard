@@ -93,10 +93,15 @@
 
                 <div class="form-group">
                     <div class="ann-edit-label-row">
-                        <label for="edit_ann_body" class="form-label">Announcement Body *</label>
+                        <label for="edit_ann_body" class="form-label">Announcement Description *</label>
                         <span id="editBodyCounter" class="ann-edit-counter">0 characters (min 20)</span>
                     </div>
-                    <textarea id="edit_ann_body" name="body" rows="6" class="form-control" required>{{ old('body', $announcement->body) }}</textarea>
+                    <x-rich-editor
+                        id="edit_ann_body"
+                        name="body"
+                        :value="old('body', $announcement->body)"
+                        counter-id="editBodyCounter"
+                        placeholder="Update and format the announcement message here..." />
                     <span class="form-error" id="errEditAnnBody">@error('body') {{ $message }} @enderror</span>
                 </div>
 

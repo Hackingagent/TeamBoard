@@ -410,6 +410,32 @@
     color: var(--da-primary);
 }
 
+.da-row-unread {
+    background: var(--brand-50, #eef2ff);
+}
+
+.da-row-unread td:first-child {
+    border-left: 3px solid var(--brand-600, #4f46e5);
+}
+
+.da-unread-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--brand-600, #4f46e5);
+    flex-shrink: 0;
+}
+
+.da-unread-pill {
+    display: inline-flex;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    background: var(--brand-600, #4f46e5);
+    color: #ffffff;
+}
+
 .da-meta-badges {
     display: flex;
     flex-wrap: wrap;

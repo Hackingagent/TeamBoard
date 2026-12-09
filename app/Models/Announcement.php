@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class Announcement extends Model
 {
@@ -56,7 +57,74 @@ class Announcement extends Model
     public function acknowledgements(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'announcement_acknowledgements')
-            ->withPivot('acknowledged_at');
+            ->withPivot('acknowledged_at')
+            ->orderByPivot('acknowledged_at', 'desc');
+    }
+
+    public function viewers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'announcement_views')
+            ->withPivot(['views_count', 'first_viewed_at', 'last_viewed_at'])
+            ->orderByPivot('last_viewed_at', 'desc');
+    }
+
+    /**
+     * Record a unique-per-user view (skips author; updates same row on repeat opens after 5-min cooldown).
+     */
+    public function recordView(User $user): void
+    {
+        if ((int) $this->author_id === (int) $user->id) {
+            return;
+        }
+
+        $existing = DB::table('announcement_views')
+            ->where('announcement_id', $this->id)
+            ->where('user_id', $user->id)
+            ->first();
+
+        if (! $existing) {
+            DB::table('announcement_views')->insert([
+                'announcement_id' => $this->id,
+                'user_id' => $user->id,
+                'views_count' => 1,
+                'first_viewed_at' => now(),
+                'last_viewed_at' => now(),
+            ]);
+
+            return;
+        }
+
+        $lastViewed = \Carbon\Carbon::parse($existing->last_viewed_at);
+        if ($lastViewed->diffInMinutes(now()) >= 5) {
+            DB::table('announcement_views')
+                ->where('id', $existing->id)
+                ->update([
+                    'views_count' => $existing->views_count + 1,
+                    'last_viewed_at' => now(),
+                ]);
+        }
+    }
+
+    public function hasBeenViewedBy(User $user): bool
+    {
+        if ((int) $this->author_id === (int) $user->id) {
+            return true;
+        }
+
+        if ($this->relationLoaded('viewers')) {
+            return $this->viewers->contains('id', $user->id);
+        }
+
+        return $this->viewers()->where('users.id', $user->id)->exists();
+    }
+
+    public function hasBeenAcknowledgedBy(User $user): bool
+    {
+        if ($this->relationLoaded('acknowledgements')) {
+            return $this->acknowledgements->contains('id', $user->id);
+        }
+
+        return $this->acknowledgements()->where('users.id', $user->id)->exists();
     }
 
     /**

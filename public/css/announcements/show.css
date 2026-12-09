@@ -109,6 +109,57 @@
     letter-spacing: 0.04em;
 }
 
+.ann-receipt-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ann-receipt-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border-color);
+    font-size: 13px;
+}
+
+.ann-receipt-row:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+.ann-receipt-sub {
+    display: block;
+    font-size: 11.5px;
+    color: var(--text-muted);
+}
+
+.ann-receipt-time {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.ann-unviewed-block {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-color);
+}
+
+.ann-unviewed-heading {
+    margin: 0 0 8px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+}
+
 .ann-show-footer {
     padding-top: 18px;
     border-top: 1px solid var(--border-color);

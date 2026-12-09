@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class Document extends Model
 {
@@ -46,6 +47,63 @@ class Document extends Model
     public function targetUsers(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'document_user');
+    }
+
+    public function viewers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'document_views')
+            ->withPivot(['views_count', 'first_viewed_at', 'last_viewed_at'])
+            ->orderByPivot('last_viewed_at', 'desc');
+    }
+
+    /**
+     * Record a unique-per-user view (skips uploader; updates same row on repeat opens after 5-min cooldown).
+     */
+    public function recordView(User $user): void
+    {
+        if ((int) $this->uploader_id === (int) $user->id) {
+            return;
+        }
+
+        $existing = DB::table('document_views')
+            ->where('document_id', $this->id)
+            ->where('user_id', $user->id)
+            ->first();
+
+        if (! $existing) {
+            DB::table('document_views')->insert([
+                'document_id' => $this->id,
+                'user_id' => $user->id,
+                'views_count' => 1,
+                'first_viewed_at' => now(),
+                'last_viewed_at' => now(),
+            ]);
+
+            return;
+        }
+
+        $lastViewed = \Carbon\Carbon::parse($existing->last_viewed_at);
+        if ($lastViewed->diffInMinutes(now()) >= 5) {
+            DB::table('document_views')
+                ->where('id', $existing->id)
+                ->update([
+                    'views_count' => $existing->views_count + 1,
+                    'last_viewed_at' => now(),
+                ]);
+        }
+    }
+
+    public function hasBeenViewedBy(User $user): bool
+    {
+        if ((int) $this->uploader_id === (int) $user->id) {
+            return true;
+        }
+
+        if ($this->relationLoaded('viewers')) {
+            return $this->viewers->contains('id', $user->id);
+        }
+
+        return $this->viewers()->where('users.id', $user->id)->exists();
     }
 
     /**

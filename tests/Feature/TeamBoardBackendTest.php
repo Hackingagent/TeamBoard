@@ -289,5 +289,48 @@ class TeamBoardBackendTest extends TestCase
         $this->actingAs($secondAdmin)->delete(route('announcements.destroy', $privateNotice->id))->assertForbidden();
         $this->actingAs($secondAdmin)->delete(route('documents.destroy', $publicDoc->id))->assertForbidden();
     }
+
+    public function test_view_tracking_differentiates_unread_items_and_shows_read_receipts_to_sender(): void
+    {
+        $this->seed();
+
+        $sender = User::where('username', 'TB-NT001')->firstOrFail();
+        $sender->update(['must_set_password' => false]);
+
+        $recipient = User::factory()->create(['name' => 'Rooney Pheres']);
+        $recipient->syncRoleSlugs(['employee']);
+
+        $publicDoc = Document::where('share_scope', 'all')->firstOrFail();
+        $publicAnn = Announcement::where('share_scope', 'all')->firstOrFail();
+
+        // 1. Before viewing, recipient sees unread indicators on both lists
+        $this->actingAs($recipient)->get(route('documents.index'))->assertOk()->assertSee('da-row-unread');
+        $this->actingAs($recipient)->get(route('announcements.index'))->assertOk()->assertSee('ann-card-unread');
+
+        // 2. Recipient opens document & announcement twice (must create only 1 view row each)
+        $this->actingAs($recipient)->get(route('documents.show', $publicDoc->id))->assertOk();
+        $this->actingAs($recipient)->get(route('documents.show', $publicDoc->id))->assertOk();
+        $this->actingAs($recipient)->get(route('announcements.show', $publicAnn->id))->assertOk();
+        $this->actingAs($recipient)->postJson(route('announcements.acknowledge', $publicAnn->id), ['acknowledged' => true])->assertOk();
+
+        $this->assertDatabaseCount('document_views', 1);
+        $this->assertDatabaseCount('announcement_views', 1);
+
+        // 3. After viewing, unread indicators disappear for recipient
+        $this->actingAs($recipient)->get(route('documents.index'))->assertOk()->assertDontSee('da-row-unread');
+        $this->actingAs($recipient)->get(route('announcements.index'))->assertOk()->assertDontSee('ann-card-unread');
+
+        // 4. Sender sees recipient in "Viewed By" and "Marked as Read By"
+        $this->actingAs($sender)->get(route('documents.show', $publicDoc->id))
+            ->assertOk()
+            ->assertSee('Viewed By (1)')
+            ->assertSee('Rooney Pheres');
+
+        $this->actingAs($sender)->get(route('announcements.show', $publicAnn->id))
+            ->assertOk()
+            ->assertSee('Marked as Read By (1)')
+            ->assertSee('Viewed By (1)')
+            ->assertSee('Rooney Pheres');
+    }
 }
 

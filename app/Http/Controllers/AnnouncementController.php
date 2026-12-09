@@ -22,7 +22,13 @@ class AnnouncementController extends Controller
         $user = $request->user();
         $user->loadMissing(['roles', 'departments']);
 
-        $all = Announcement::with(['author', 'targetDepartments', 'targetRoles', 'targetUsers'])
+        $all = Announcement::with([
+            'author',
+            'targetDepartments',
+            'targetRoles',
+            'targetUsers',
+            'viewers' => fn ($q) => $q->where('users.id', $user->id),
+        ])
             ->withCount('acknowledgements')
             ->visibleTo($user)
             ->latest()
@@ -145,8 +151,21 @@ class AnnouncementController extends Controller
             abort(403, 'You do not have permission to view this announcement.');
         }
 
+        $announcement->recordView($user);
+        $announcement->load(['viewers', 'acknowledgements']);
+
+        $notViewedRecipients = collect();
+        if ($announcement->canBeManagedBy($user)) {
+            $viewerIds = $announcement->viewers->pluck('id')->all();
+            $notViewedRecipients = $announcement->resolveRecipients($announcement->author_id)
+                ->reject(fn (User $u): bool => in_array($u->id, $viewerIds, true))
+                ->values();
+        }
+
         return view('announcements.show', [
             'announcement' => $announcement,
+            'isAcknowledged' => $announcement->hasBeenAcknowledgedBy($user),
+            'notViewedRecipients' => $notViewedRecipients,
         ]);
     }
 

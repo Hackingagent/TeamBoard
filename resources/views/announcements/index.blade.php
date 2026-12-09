@@ -57,15 +57,19 @@
                         $priorityVariant = $notice->priority === 'urgent' ? 'danger' : ($notice->priority === 'high' ? 'warning' : 'brand');
                         $status = strtolower($notice->status ?? 'published');
                         $isMine = (int) ($notice->author_id ?? 0) === (int) ($currentUserId ?? 1);
+                        $isUnread = auth()->user() ? ! $notice->hasBeenViewedBy(auth()->user()) : false;
                         $searchBlob = strtolower($notice->title . ' ' . $notice->body . ' ' . ($notice->author->name ?? '') . ' ' . $notice->category);
                     @endphp
-                    <article class="card ann-card ann-card-pinned ann-priority-{{ $notice->priority }}"
+                    <article class="card ann-card ann-card-pinned ann-priority-{{ $notice->priority }} {{ $isUnread ? 'ann-card-unread' : '' }}"
                              data-ann-item
                              data-ann-cat="{{ strtolower($notice->category) }}"
                              data-ann-status="{{ $status }}"
                              data-ann-mine="{{ $isMine ? '1' : '0' }}"
                              data-ann-search="{{ $searchBlob }}">
                         <div class="ann-card-badges">
+                            @if ($isUnread)
+                                <span class="ann-unread-pill"><span class="ann-unread-dot" aria-hidden="true"></span> New</span>
+                            @endif
                             <x-badge variant="brand">Pinned</x-badge>
                             <x-badge :variant="$priorityVariant">{{ ucfirst($notice->priority) }}</x-badge>
                             <x-badge variant="neutral">{{ $notice->category }}</x-badge>
@@ -101,15 +105,19 @@
                     $priorityVariant = $notice->priority === 'urgent' ? 'danger' : ($notice->priority === 'high' ? 'warning' : 'neutral');
                     $status = strtolower($notice->status ?? 'published');
                     $isMine = (int) ($notice->author_id ?? 0) === (int) ($currentUserId ?? 1);
+                    $isUnread = auth()->user() ? ! $notice->hasBeenViewedBy(auth()->user()) : false;
                     $searchBlob = strtolower($notice->title . ' ' . $notice->body . ' ' . ($notice->author->name ?? '') . ' ' . $notice->category);
                 @endphp
-                <article class="card ann-card ann-priority-{{ $notice->priority }}"
+                <article class="card ann-card ann-priority-{{ $notice->priority }} {{ $isUnread ? 'ann-card-unread' : '' }}"
                          data-ann-item
                          data-ann-cat="{{ strtolower($notice->category) }}"
                          data-ann-status="{{ $status }}"
                          data-ann-mine="{{ $isMine ? '1' : '0' }}"
                          data-ann-search="{{ $searchBlob }}">
                     <div class="ann-card-badges">
+                        @if ($isUnread)
+                            <span class="ann-unread-pill"><span class="ann-unread-dot" aria-hidden="true"></span> New</span>
+                        @endif
                         <x-badge :variant="$priorityVariant">{{ ucfirst($notice->priority) }}</x-badge>
                         <x-badge variant="brand">{{ $notice->category }}</x-badge>
                         <x-badge :variant="$status === 'draft' ? 'warning' : 'success'">{{ ucfirst($status) }}</x-badge>

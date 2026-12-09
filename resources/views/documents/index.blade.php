@@ -74,6 +74,7 @@
                         @php
                             $files = collect($doc->files ?? []);
                             $isMine = (int) ($doc->uploader_id ?? 0) === (int) ($currentUserId ?? 1);
+                            $isUnread = auth()->user() ? ! $doc->hasBeenViewedBy(auth()->user()) : false;
                             $status = strtolower($doc->status ?? 'published');
                             $searchMeta = strtolower(
                                 $doc->title . ' ' .
@@ -81,15 +82,24 @@
                                 $files->pluck('name')->implode(' ')
                             );
                         @endphp
-                        <tr data-title="{{ $doc->title }}"
+                        <tr class="{{ $isUnread ? 'da-row-unread' : '' }}"
+                            data-title="{{ $doc->title }}"
                             data-search="{{ $searchMeta }}"
                             data-category="{{ strtolower($doc->category->name ?? $doc->category ?? '') }}"
                             data-status="{{ $status }}"
                             data-mine="{{ $isMine ? '1' : '0' }}">
                             <td>
-                                <a href="{{ route('documents.show', $doc->id) }}" class="da-doc-title-link">
-                                    {{ $doc->title }}
-                                </a>
+                                <div class="da-doc-title-row">
+                                    @if ($isUnread)
+                                        <span class="da-unread-dot" title="Not viewed yet" aria-hidden="true"></span>
+                                    @endif
+                                    <a href="{{ route('documents.show', $doc->id) }}" class="da-doc-title-link">
+                                        {{ $doc->title }}
+                                    </a>
+                                    @if ($isUnread)
+                                        <span class="da-unread-pill">New</span>
+                                    @endif
+                                </div>
                                 @if(!empty($doc->description))
                                     <p class="da-doc-desc">{{ \Illuminate\Support\Str::limit($doc->description, 80) }}</p>
                                 @endif

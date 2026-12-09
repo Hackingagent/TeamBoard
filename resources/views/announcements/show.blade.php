@@ -67,14 +67,15 @@
 
         <footer class="ann-show-footer">
             <div class="ann-ack-group">
+                @php $alreadyAck = !empty($isAcknowledged); @endphp
                 <button type="button"
                         id="acknowledgeBtn"
-                        class="btn btn-primary"
+                        class="btn {{ $alreadyAck ? 'btn-secondary' : 'btn-primary' }}"
                         data-ack-url="{{ route('announcements.acknowledge', $announcement->id) }}"
-                        data-acknowledged="false">
-                    Acknowledge / Mark as Read
+                        data-acknowledged="{{ $alreadyAck ? 'true' : 'false' }}">
+                    {{ $alreadyAck ? 'Acknowledged ✓' : 'Acknowledge / Mark as Read' }}
                 </button>
-                <span id="ackCountText" class="text-muted" data-base-count="{{ $announcement->acknowledged_count ?? 0 }}">
+                <span id="ackCountText" class="text-muted" data-base-count="{{ max(0, ($announcement->acknowledged_count ?? 0) - ($alreadyAck ? 1 : 0)) }}">
                     {{ $announcement->acknowledged_count ?? 0 }} staff acknowledged
                 </span>
                 <span id="ackStatus" class="ann-ack-status" role="status" aria-live="polite"></span>
@@ -88,6 +89,58 @@
             @endif
         </footer>
     </article>
+
+    {{-- Read & View Receipts (Visible to Author Only) --}}
+    @if (auth()->user() && $announcement->canBeManagedBy(auth()->user()))
+        <div class="grid grid-2 ann-receipts-grid">
+            <x-card title="Marked as Read By ({{ $announcement->acknowledgements->count() }})">
+                @if ($announcement->acknowledgements->count())
+                    <ul class="ann-receipt-list">
+                        @foreach ($announcement->acknowledgements as $ackUser)
+                            <li class="ann-receipt-row">
+                                <div>
+                                    <strong>{{ $ackUser->name }}</strong>
+                                    <span class="ann-receipt-sub">{{ $ackUser->username }}</span>
+                                </div>
+                                <span class="ann-receipt-time">{{ \Carbon\Carbon::parse($ackUser->pivot->acknowledged_at)->format('M d, H:i') }}</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                @else
+                    <p class="text-muted" style="margin: 0; font-size: 13px;">No staff have marked this announcement as read yet.</p>
+                @endif
+            </x-card>
+
+            <x-card title="Viewed By ({{ $announcement->viewers->count() }})">
+                @if ($announcement->viewers->count())
+                    <ul class="ann-receipt-list">
+                        @foreach ($announcement->viewers as $viewer)
+                            <li class="ann-receipt-row">
+                                <div>
+                                    <strong>{{ $viewer->name }}</strong>
+                                    <span class="ann-receipt-sub">{{ $viewer->username }} &bull; {{ $viewer->pivot->views_count }} {{ \Illuminate\Support\Str::plural('view', $viewer->pivot->views_count) }}</span>
+                                </div>
+                                <span class="ann-receipt-time">{{ \Carbon\Carbon::parse($viewer->pivot->last_viewed_at)->format('M d, H:i') }}</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                @else
+                    <p class="text-muted" style="margin: 0; font-size: 13px;">No recipients have viewed this announcement yet.</p>
+                @endif
+
+                @if (isset($notViewedRecipients) && $notViewedRecipients->count())
+                    <div class="ann-unviewed-block">
+                        <p class="ann-unviewed-heading">Not Yet Viewed ({{ $notViewedRecipients->count() }})</p>
+                        <div class="ann-show-badges" style="margin-bottom: 0;">
+                            @foreach ($notViewedRecipients as $pending)
+                                <x-badge variant="neutral">{{ $pending->name }}</x-badge>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+            </x-card>
+        </div>
+    @endif
 
     {{-- Accessible Delete Confirmation Modal --}}
     <div id="deleteAnnModal" class="ann-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="deleteAnnTitle">

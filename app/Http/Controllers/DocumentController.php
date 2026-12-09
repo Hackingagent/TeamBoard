@@ -24,7 +24,14 @@ class DocumentController extends Controller
         $user->loadMissing(['roles', 'departments']);
         $query = trim((string) $request->query('search', ''));
 
-        $documents = Document::with(['uploader', 'files', 'targetDepartments', 'targetRoles', 'targetUsers'])
+        $documents = Document::with([
+            'uploader',
+            'files',
+            'targetDepartments',
+            'targetRoles',
+            'targetUsers',
+            'viewers' => fn ($q) => $q->where('users.id', $user->id),
+        ])
             ->visibleTo($user)
             ->when($query !== '', function ($q) use ($query): void {
                 $q->where(function ($sub) use ($query): void {
@@ -57,8 +64,20 @@ class DocumentController extends Controller
             abort(403, 'You do not have permission to view this document.');
         }
 
+        $document->recordView($user);
+        $document->load('viewers');
+
+        $notViewedRecipients = collect();
+        if ($document->canBeManagedBy($user)) {
+            $viewerIds = $document->viewers->pluck('id')->all();
+            $notViewedRecipients = $document->resolveRecipients($document->uploader_id)
+                ->reject(fn (User $u): bool => in_array($u->id, $viewerIds, true))
+                ->values();
+        }
+
         return view('documents.show', [
             'document' => $document,
+            'notViewedRecipients' => $notViewedRecipients,
         ]);
     }
 
@@ -274,6 +293,8 @@ class DocumentController extends Controller
             ActivityLog::record('security.access_denied', "Denied downloading restricted document #{$document->id}.", $document);
             abort(403, 'You do not have permission to download this document.');
         }
+
+        $document->recordView($user);
 
         $file = $fileId
             ? $document->files->firstWhere('id', $fileId)

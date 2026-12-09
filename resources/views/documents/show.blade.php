@@ -95,6 +95,38 @@
                     @endforeach
                 </div>
             </x-card>
+
+            {{-- View Receipts (Visible to Uploader Only) --}}
+            @if (auth()->user() && $document->canBeManagedBy(auth()->user()))
+                <x-card title="Viewed By ({{ $document->viewers->count() }})">
+                    @if ($document->viewers->count())
+                        <ul class="doc-receipt-list">
+                            @foreach ($document->viewers as $viewer)
+                                <li class="doc-receipt-row">
+                                    <div>
+                                        <strong>{{ $viewer->name }}</strong>
+                                        <span class="doc-receipt-sub">{{ $viewer->username }} &bull; {{ $viewer->pivot->views_count }} {{ \Illuminate\Support\Str::plural('view', $viewer->pivot->views_count) }}</span>
+                                    </div>
+                                    <span class="doc-receipt-time">{{ \Carbon\Carbon::parse($viewer->pivot->last_viewed_at)->format('M d, H:i') }}</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @else
+                        <p class="text-muted" style="margin: 0; font-size: 13px;">No recipients have viewed this document yet.</p>
+                    @endif
+
+                    @if (isset($notViewedRecipients) && $notViewedRecipients->count())
+                        <div class="doc-unviewed-block">
+                            <p class="doc-unviewed-heading">Not Yet Viewed ({{ $notViewedRecipients->count() }})</p>
+                            <div class="doc-show-audience">
+                                @foreach ($notViewedRecipients as $pending)
+                                    <x-badge variant="neutral">{{ $pending->name }}</x-badge>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+                </x-card>
+            @endif
         </aside>
     </div>
 

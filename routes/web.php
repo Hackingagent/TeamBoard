@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\DocumentController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -37,8 +38,11 @@ Route::prefix('announcements')->name('announcements.')->group(function () {
 
 // Shared Documents (Frontend Member 4)
 Route::prefix('documents')->name('documents.')->group(function () {
-    Route::view('/', 'documents.index')->name('index');
-    Route::view('/create', 'documents.create')->name('create');
+    Route::get('/', [DocumentController::class, 'index'])->name('index');
+    Route::get('/create', [DocumentController::class, 'create'])->name('create');
+    Route::post('/', [DocumentController::class, 'store'])->name('store');
+    Route::get('/{id}/download', [DocumentController::class, 'download'])->name('download');
+    Route::delete('/{id}', [DocumentController::class, 'destroy'])->name('destroy');
 });
 
 // Admin Panel (Frontend Member 4)

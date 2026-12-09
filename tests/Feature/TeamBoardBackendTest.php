@@ -227,10 +227,18 @@ class TeamBoardBackendTest extends TestCase
 
         // Employee blocked from Admin/Manager/HR routes with 403
         $this->actingAs($employee)->get(route('activity.index'))->assertForbidden();
+        $this->actingAs($employee)->get(route('directory.index'))->assertForbidden();
+        $this->actingAs($employee)->get(route('departments.index'))->assertForbidden();
         $this->actingAs($employee)->get(route('documents.create'))->assertForbidden();
         $this->actingAs($employee)->get(route('announcements.create'))->assertForbidden();
         $this->actingAs($employee)->post(route('directory.store'), [])->assertForbidden();
         $this->actingAs($employee)->post(route('departments.store'), [])->assertForbidden();
+
+        // Manager can view Employee Directory, but CANNOT view Departments (Admin-only)
+        $manager = User::factory()->create();
+        $manager->syncRoleSlugs(['manager']);
+        $this->actingAs($manager)->get(route('directory.index'))->assertOk();
+        $this->actingAs($manager)->get(route('departments.index'))->assertForbidden();
 
         // Employee cannot view or download a Finance-only document or another user's draft
         $this->actingAs($employee)->get(route('documents.show', $financeDoc->id))->assertForbidden();

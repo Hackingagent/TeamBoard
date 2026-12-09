@@ -103,9 +103,16 @@
 
     <x-card title="Quick Actions">
         <nav class="dash-actions" aria-label="Quick actions">
-            <a href="{{ route('announcements.create') }}" class="dash-action"><span aria-hidden="true">+</span><strong>Post Notice</strong></a>
-            <a href="{{ route('documents.create') }}" class="dash-action"><span aria-hidden="true">&#8593;</span><strong>Upload Document</strong></a>
-            <a href="{{ route('directory.index') }}" class="dash-action"><span aria-hidden="true">&#128101;</span><strong>Browse Directory</strong></a>
+            @if (auth()->user()?->hasAnyRole(['admin', 'manager', 'hr', 'it_support']))
+                <a href="{{ route('announcements.create') }}" class="dash-action"><span aria-hidden="true">+</span><strong>Post Notice</strong></a>
+                <a href="{{ route('documents.create') }}" class="dash-action"><span aria-hidden="true">&#8593;</span><strong>Upload Document</strong></a>
+            @else
+                <a href="{{ route('announcements.index') }}" class="dash-action"><span aria-hidden="true">&#128226;</span><strong>View Notices</strong></a>
+                <a href="{{ route('documents.index') }}" class="dash-action"><span aria-hidden="true">&#128196;</span><strong>Shared Documents</strong></a>
+            @endif
+            @if (auth()->user()?->hasAnyRole(['admin', 'manager', 'hr']))
+                <a href="{{ route('directory.index') }}" class="dash-action"><span aria-hidden="true">&#128101;</span><strong>Browse Directory</strong></a>
+            @endif
         </nav>
     </x-card>
 @endsection

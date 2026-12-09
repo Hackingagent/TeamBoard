@@ -51,8 +51,8 @@ Route::middleware(['auth', 'password.set'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
 
-    // Employee Directory (View: all staff | Create Staff & Manage Roles/Depts: Admin & HR)
-    Route::prefix('directory')->name('directory.')->group(function () {
+    // Employee Directory (View: Admin, Manager, HR | Create Staff & Manage Roles/Depts: Admin & HR)
+    Route::prefix('directory')->name('directory.')->middleware('role:admin,manager,hr')->group(function () {
         Route::get('/', [DirectoryController::class, 'index'])->name('index');
         Route::get('/{id}', [DirectoryController::class, 'show'])->name('show');
 
@@ -62,18 +62,15 @@ Route::middleware(['auth', 'password.set'])->group(function () {
         });
     });
 
-    // Departments (View: all staff | Manage Departments & Members: Admin & Manager)
-    Route::prefix('departments')->name('departments.')->group(function () {
+    // Departments (Admin Only)
+    Route::prefix('departments')->name('departments.')->middleware('role:admin')->group(function () {
         Route::get('/', [DepartmentController::class, 'index'])->name('index');
         Route::get('/{id}', [DepartmentController::class, 'show'])->name('show');
-
-        Route::middleware('role:admin,manager')->group(function () {
-            Route::post('/', [DepartmentController::class, 'store'])->name('store');
-            Route::put('/{id}', [DepartmentController::class, 'update'])->name('update');
-            Route::delete('/{id}', [DepartmentController::class, 'destroy'])->name('destroy');
-            Route::post('/{id}/members', [DepartmentController::class, 'syncMembers'])->name('members.sync');
-            Route::delete('/{id}/members/{userId}', [DepartmentController::class, 'removeMember'])->name('members.remove');
-        });
+        Route::post('/', [DepartmentController::class, 'store'])->name('store');
+        Route::put('/{id}', [DepartmentController::class, 'update'])->name('update');
+        Route::delete('/{id}', [DepartmentController::class, 'destroy'])->name('destroy');
+        Route::post('/{id}/members', [DepartmentController::class, 'syncMembers'])->name('members.sync');
+        Route::delete('/{id}/members/{userId}', [DepartmentController::class, 'removeMember'])->name('members.remove');
     });
 
     // Announcements (View/Acknowledge: visible audience | Post: Admin, Manager, HR, IT | Edit/Delete: Owner or Admin)
@@ -130,13 +127,13 @@ Route::prefix('api/v1')->group(function () {
     Route::middleware(['auth', 'password.set'])->group(function () {
         Route::get('/departments', fn () => response()->json([
             'data' => Department::withCount('users')->orderBy('name')->get(),
-        ]));
+        ]))->middleware('role:admin');
 
         Route::get('/directory', fn () => response()->json([
             'data' => User::with(['departments:id,name,code', 'roles:id,slug,name'])
                 ->orderBy('name')
                 ->get(['id', 'name', 'username', 'email', 'job_title', 'phone', 'office_location']),
-        ]));
+        ]))->middleware('role:admin,manager,hr');
 
         Route::get('/announcements', fn (Request $request) => response()->json([
             'data' => Announcement::with('author:id,name,username')

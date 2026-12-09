@@ -64,7 +64,7 @@
                     <input id="remember" name="remember" type="checkbox" value="1" @checked(old('remember'))>
                     <span>Remember me</span>
                 </label>
-                <a href="{{ route('register') }}">Create an account</a>
+                <a href="{{ route('first-signin.show') }}">First-time sign in?</a>
             </div>
 
             <button type="submit" class="btn btn-primary btn-block">Sign In</button>

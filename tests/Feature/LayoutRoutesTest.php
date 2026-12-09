@@ -14,10 +14,11 @@ class LayoutRoutesTest extends TestCase
     {
         $this->seed();
 
-        // Public guest routes
-        foreach (['/login', '/first-signin', '/register', '/api/v1/health'] as $uri) {
+        // Public guest routes (self-registration is disabled)
+        foreach (['/login', '/first-signin', '/api/v1/health'] as $uri) {
             $this->get($uri)->assertOk();
         }
+        $this->get('/register')->assertNotFound();
 
         $admin = User::where('username', 'TB-NT001')->firstOrFail();
         $admin->update(['must_set_password' => false]);

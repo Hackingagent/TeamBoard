@@ -111,8 +111,15 @@ class TeamBoardBackendTest extends TestCase
         $uploader = User::where('username', 'TB-NT001')->firstOrFail();
         $uploader->update(['must_set_password' => false]);
         $financeDept = Department::where('code', 'FIN')->firstOrFail();
-        $financeMember = User::where('username', 'TB-AW001')->firstOrFail();
-        $engOnlyMember = User::where('username', 'TB-TR001')->firstOrFail();
+        $engDept = Department::where('code', 'ENG')->firstOrFail();
+
+        $financeMember = User::factory()->create();
+        $financeMember->syncRoleSlugs(['employee']);
+        $financeMember->departments()->sync([$financeDept->id]);
+
+        $engOnlyMember = User::factory()->create();
+        $engOnlyMember->syncRoleSlugs(['employee']);
+        $engOnlyMember->departments()->sync([$engDept->id]);
 
         // 1. Draft document sends ZERO emails
         $this->actingAs($uploader)->post(route('documents.store'), [
@@ -174,9 +181,10 @@ class TeamBoardBackendTest extends TestCase
 
         $author = User::where('username', 'TB-NT001')->firstOrFail();
         $author->update(['must_set_password' => false]);
-        $targetStaff = User::where('username', 'TB-RP001')->firstOrFail();
-        $targetStaff->update(['must_set_password' => false]);
-        $otherStaff = User::where('username', 'TB-TR001')->firstOrFail();
+        $targetStaff = User::factory()->create();
+        $targetStaff->syncRoleSlugs(['employee']);
+        $otherStaff = User::factory()->create();
+        $otherStaff->syncRoleSlugs(['employee']);
 
         $this->actingAs($author)->post(route('announcements.store'), [
             'title' => 'Security Review Briefing',
@@ -209,8 +217,10 @@ class TeamBoardBackendTest extends TestCase
     {
         $this->seed();
 
-        $employee = User::where('username', 'TB-TR001')->firstOrFail(); // Employee only (Engineering)
-        $employee->update(['must_set_password' => false]);
+        $engDept = Department::where('code', 'ENG')->firstOrFail();
+        $employee = User::factory()->create();
+        $employee->syncRoleSlugs(['employee']);
+        $employee->departments()->sync([$engDept->id]);
         $financeDoc = Document::where('title', 'Q4 Budget & Expense Reconciliation Bundle')->firstOrFail();
         $draftDoc = Document::where('status', 'draft')->firstOrFail();
         $publicDoc = Document::where('share_scope', 'all')->firstOrFail();

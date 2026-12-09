@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
-use App\Models\Department;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -208,51 +207,6 @@ class AuthController extends Controller
         $request->session()->forget(['first_signin_verified_user_id', 'first_signin_verified_at']);
 
         return redirect()->route('first-signin.show');
-    }
-
-    public function showRegister(): View
-    {
-        return view('auth.register', [
-            'departments' => Department::orderBy('name')->get(),
-        ]);
-    }
-
-    public function register(Request $request): RedirectResponse
-    {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:120'],
-            'email' => ['required', 'email', 'max:150', 'unique:users,email'],
-            'department_id' => ['required', 'integer', 'exists:departments,id'],
-            'job_title' => ['required', 'string', 'max:120'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
-        ]);
-
-        $username = User::generateUniqueUsername($validated['name']);
-
-        $user = User::create([
-            'name' => $validated['name'],
-            'username' => $username,
-            'email' => $validated['email'],
-            'job_title' => $validated['job_title'],
-            'password' => $validated['password'],
-            'must_set_password' => false,
-            'email_verified_at' => now(),
-        ]);
-
-        $user->syncRoleSlugs(['employee']);
-        $user->departments()->attach($validated['department_id']);
-
-        Auth::login($user);
-        $request->session()->regenerate();
-
-        ActivityLog::record(
-            'auth.registered',
-            "{$user->name} registered a new account ({$user->username}).",
-            $user
-        );
-
-        return redirect()->route('dashboard')
-            ->with('success', "Account created! Your unique username is {$user->username}.");
     }
 
     public function logout(Request $request): RedirectResponse

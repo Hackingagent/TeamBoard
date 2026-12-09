@@ -95,8 +95,10 @@ class DatabaseSeeder extends Seeder
             $this->command->table(['Name', 'Username', 'Email', 'First-Time Code'], $credentialRows);
         }
 
+        $primaryUser = $users->first();
+
         // 4. Seed Announcements with Normalized Target Pivot Relationships
-        if (Announcement::count() === 0) {
+        if (Announcement::count() === 0 && $primaryUser) {
             Announcement::create([
                 'title' => '2026 Annual Leave Policy Update',
                 'body' => "Human Resources has finalized the updated 2026 Annual Leave and Remote Work Policy for all full-time staff.\n\nPlease review the revised guidelines in the Shared Document Library under Policies and submit your leave requests at least two weeks in advance.",
@@ -105,7 +107,7 @@ class DatabaseSeeder extends Seeder
                 'priority' => 'high',
                 'is_pinned' => true,
                 'expires_at' => now()->addDays(25),
-                'author_id' => $users['TB-RP001']->id,
+                'author_id' => $primaryUser->id,
                 'share_scope' => 'all',
             ]);
 
@@ -117,7 +119,7 @@ class DatabaseSeeder extends Seeder
                 'priority' => 'urgent',
                 'is_pinned' => true,
                 'expires_at' => now()->addDays(7),
-                'author_id' => $users['TB-NT001']->id,
+                'author_id' => $primaryUser->id,
                 'share_scope' => 'targeted',
             ]);
             $secNotice->syncTargets([$departments['ENG']->id, $departments['IT']->id], ['admin', 'it_support'], []);
@@ -130,20 +132,20 @@ class DatabaseSeeder extends Seeder
                 'priority' => 'normal',
                 'is_pinned' => false,
                 'expires_at' => now()->addDays(20),
-                'author_id' => $users['TB-NT001']->id,
+                'author_id' => $primaryUser->id,
                 'share_scope' => 'targeted',
             ]);
-            $draftNotice->syncTargets([$departments['HR']->id, $departments['OPS']->id], ['manager'], [$users['TB-TM001']->id]);
+            $draftNotice->syncTargets([$departments['HR']->id, $departments['OPS']->id], ['manager'], [$primaryUser->id]);
         }
 
         // 5. Seed Multi-File Documents with Normalized Target Pivot Relationships
-        if (Document::count() === 0) {
+        if (Document::count() === 0 && $primaryUser) {
             $doc1 = Document::create([
                 'title' => 'Employee Code of Conduct & Compliance Pack',
                 'category' => 'Policies',
                 'status' => 'published',
                 'description' => 'Updated workplace standards, ethics handbook, and sign-off acknowledgement form.',
-                'uploader_id' => $users['TB-RP001']->id,
+                'uploader_id' => $primaryUser->id,
                 'share_scope' => 'all',
             ]);
             $this->seedSampleFile($doc1, 'code-of-conduct-2026.pdf', 'pdf', "TeamBoard Employee Code of Conduct 2026\nAll employees must adhere to company ethics and security standards.\n");
@@ -154,7 +156,7 @@ class DatabaseSeeder extends Seeder
                 'category' => 'Reports',
                 'status' => 'published',
                 'description' => 'Departmental budget workbook and summary presentation.',
-                'uploader_id' => $users['TB-AW001']->id,
+                'uploader_id' => $primaryUser->id,
                 'share_scope' => 'targeted',
             ]);
             $doc2->syncTargets([$departments['FIN']->id], ['manager', 'admin'], []);
@@ -166,21 +168,21 @@ class DatabaseSeeder extends Seeder
                 'category' => 'Policies',
                 'status' => 'draft',
                 'description' => 'Working draft of hybrid work scheduling guidelines awaiting leadership review.',
-                'uploader_id' => $users['TB-NT001']->id,
+                'uploader_id' => $primaryUser->id,
                 'share_scope' => 'targeted',
             ]);
-            $doc3->syncTargets([$departments['HR']->id], ['hr', 'admin'], [$users['TB-RP001']->id]);
+            $doc3->syncTargets([$departments['HR']->id], ['hr', 'admin'], [$primaryUser->id]);
             $this->seedSampleFile($doc3, 'remote-work-policy-draft.docx', 'docx', "Draft Remote Work Policy v2\n");
         }
 
         // 6. Seed Initial Activity Log
-        if (ActivityLog::count() === 0) {
+        if (ActivityLog::count() === 0 && $primaryUser) {
             ActivityLog::record(
                 'system.seeded',
                 'TeamBoard database seeded with normalized roles, departments, staff accounts, announcements, and shared documents.',
                 null,
                 [],
-                $users['TB-NT001']->id
+                $primaryUser->id
             );
         }
     }

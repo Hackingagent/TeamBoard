@@ -51,7 +51,7 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Ngulefac Terence',
                 'username' => 'TB-NT001',
-                'email' => 'ngulefac.terence@teamboard.local',
+                'email' => 'terencen143@icloud.com',
                 'invite_code' => 'TB2026NT',
                 'job_title' => 'Lead Backend Engineer',
                 'roles' => ['admin', 'manager', 'it_support'],
@@ -126,7 +126,7 @@ class DatabaseSeeder extends Seeder
 
             $draftNotice = Announcement::create([
                 'title' => 'End-of-Year Staff Appreciation Dinner (Draft)',
-                'body' => "Draft notice for the upcoming December staff appreciation dinner. Venue and catering schedule are currently being confirmed with Operations before publishing company-wide.",
+                'body' => 'Draft notice for the upcoming December staff appreciation dinner. Venue and catering schedule are currently being confirmed with Operations before publishing company-wide.',
                 'category' => 'Events',
                 'status' => 'draft',
                 'priority' => 'normal',

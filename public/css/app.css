@@ -226,6 +226,10 @@ html[data-theme="dark"] .theme-icon-sun {
     box-sizing: border-box;
 }
 
+[hidden] {
+    display: none !important;
+}
+
 html,
 body {
     margin: 0;

@@ -3,29 +3,34 @@
 namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
-use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\View\View;
 
 class ProfileController extends Controller
 {
-    public function show(): View
+    public function show(Request $request): View
     {
-        $user = Auth::user() ?? User::with('departments')->first();
+        $user = $request->user();
+        $user->load(['departments', 'roles']);
+
+        $activityLogs = $user->activityLogs()
+            ->orderByDesc('created_at')
+            ->take(15)
+            ->get();
 
         return view('profile.show', [
             'user' => $user,
+            'activityLogs' => $activityLogs,
         ]);
     }
 
     public function update(Request $request): RedirectResponse
     {
-        $user = Auth::user() ?? User::firstOrFail();
+        $user = $request->user();
 
-        if ($request->filled('current_password') || $request->filled('password')) {
+        if ($request->input('form_type') === 'password' || $request->filled('current_password') || $request->filled('password')) {
             $validated = $request->validate([
                 'current_password' => ['required', 'string'],
                 'password' => ['required', 'string', 'min:8', 'confirmed'],
@@ -37,24 +42,24 @@ class ProfileController extends Controller
 
             $user->update(['password' => $validated['password']]);
 
-            ActivityLog::record('profile.password_changed', "{$user->name} updated their account password.", $user);
+            ActivityLog::record('profile.password_changed', "{$user->name} ({$user->username}) updated their account password.", $user);
 
             return redirect()->route('profile.show')->with('success', 'Password updated successfully.');
         }
 
+        // Staff are only permitted to update their phone number and bio
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:120'],
-            'job_title' => ['nullable', 'string', 'max:120'],
             'phone' => ['nullable', 'string', 'max:40'],
-            'office_location' => ['nullable', 'string', 'max:120'],
             'bio' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $user->update($validated);
+        $user->update([
+            'phone' => $validated['phone'] ?? null,
+            'bio' => $validated['bio'] ?? null,
+        ]);
 
-        ActivityLog::record('profile.updated', "{$user->name} updated their profile details.", $user);
+        ActivityLog::record('profile.updated', "{$user->name} ({$user->username}) updated their phone number and bio.", $user);
 
         return redirect()->route('profile.show')->with('success', 'Profile information updated.');
     }
 }
-

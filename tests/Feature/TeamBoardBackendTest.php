@@ -255,6 +255,20 @@ class TeamBoardBackendTest extends TestCase
             'action' => 'security.access_denied',
             'user_id' => $employee->id,
         ]);
+
+        // Staff profile update only modifies phone & bio (never name or job_title)
+        $originalName = $employee->name;
+        $this->actingAs($employee)->put(route('profile.update'), [
+            'form_type' => 'info',
+            'name' => 'Tampered Name',
+            'phone' => '+237 670 000 999',
+            'bio' => 'Updated bio text.',
+        ])->assertRedirect(route('profile.show'));
+
+        $employee->refresh();
+        $this->assertSame($originalName, $employee->name);
+        $this->assertSame('+237 670 000 999', $employee->phone);
+        $this->assertSame('Updated bio text.', $employee->bio);
     }
 }
 

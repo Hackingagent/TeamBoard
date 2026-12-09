@@ -54,8 +54,12 @@ class DirectoryController extends Controller
 
     public function show(int $id): View
     {
-        $employee = User::with(['departments', 'roles', 'announcements' => fn ($q) => $q->where('status', 'published')->latest()->take(5)])
-            ->findOrFail($id);
+        $employee = User::with([
+            'departments',
+            'roles',
+            'announcements' => fn ($q) => $q->where('status', 'published')->latest()->take(5),
+            'activityLogs' => fn ($q) => $q->orderByDesc('created_at')->take(10),
+        ])->findOrFail($id);
 
         return view('directory.show', [
             'employee' => $employee,

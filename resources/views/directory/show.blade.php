@@ -16,6 +16,7 @@
     $empDepts      = $employee->departments ?? collect([$employee->department])->filter();
     $empDeptIds    = $empDepts->pluck('id')->all();
     $announcements = $employee->announcements ?? collect();
+    $activityLogs  = $employee->activityLogs ?? collect();
 @endphp
 
 <section class="profile" aria-labelledby="profile-name">
@@ -126,6 +127,29 @@
                     </ul>
                 @else
                     <p class="muted">No announcements posted yet.</p>
+                @endif
+            </section>
+
+            {{-- User Activity Log --}}
+            <section class="card" aria-labelledby="activity-title">
+                <h2 id="activity-title">Recent activity</h2>
+
+                @if ($activityLogs->count())
+                    <ul class="post-list">
+                        @foreach ($activityLogs as $log)
+                            <li class="post-item">
+                                <span>{{ $log->description }}</span>
+                                <span class="post-meta">
+                                    <span class="badge">{{ $log->action }}</span>
+                                    <time datetime="{{ optional($log->created_at)->toIso8601String() }}">
+                                        {{ optional($log->created_at)->format('M j, H:i') }}
+                                    </time>
+                                </span>
+                            </li>
+                        @endforeach
+                    </ul>
+                @else
+                    <p class="muted">No activity recorded for this staff member yet.</p>
                 @endif
             </section>
         </div>

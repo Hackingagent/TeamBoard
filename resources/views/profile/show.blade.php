@@ -13,104 +13,213 @@
 @section('content')
     @php
         $profile = $user ?? auth()->user();
+        $words = preg_split('/\s+/', trim($profile->name ?? 'TB'));
+        $initials = strtoupper(substr($words[0] ?? '', 0, 1) . substr(count($words) > 1 ? end($words) : '', 0, 1));
+        $roleMap = \App\Models\User::availableRoles();
+        $openEditModal = $errors->hasAny(['phone', 'bio']);
+        $openPasswordModal = $errors->hasAny(['current_password', 'password']);
     @endphp
 
     <x-page-header
         title="My Profile"
-        subtitle="Update your staff directory information and password.">
+        subtitle="View your staff profile, update your phone number or bio, change your password, and review your activity.">
         <x-slot:actions>
-            <span class="prof-status"><span aria-hidden="true"></span> Active</span>
+            <button type="button" class="btn btn-secondary" id="openEditProfileModal">Edit Phone &amp; Bio</button>
+            <button type="button" class="btn btn-primary" id="openChangePasswordModal">Change Password</button>
         </x-slot:actions>
     </x-page-header>
 
-    <div class="prof-layout">
-        <x-card title="Profile Information">
-            <div class="prof-summary">
-                <div class="prof-avatar" aria-hidden="true">{{ strtoupper(substr(data_get($profile, 'name', 'Alex Morgan'), 0, 2)) }}</div>
-                <div>
-                    <h2>{{ data_get($profile, 'name', 'Alex Morgan') }}</h2>
-                    <p class="text-muted">{{ data_get($profile, 'email', 'alex.morgan@teamboard.local') }}</p>
+    {{-- Read-Only Profile Banner --}}
+    <section class="card prof-banner">
+        <div class="prof-avatar" aria-hidden="true">{{ $initials }}</div>
+        <div class="prof-banner-info">
+            <div class="prof-name-row">
+                <h2 class="prof-name">{{ $profile->name }}</h2>
+                <span class="prof-username">{{ $profile->username }}</span>
+            </div>
+            <p class="prof-job">{{ $profile->job_title ?: 'Staff Member' }}</p>
+            <div class="prof-badges">
+                @foreach ($profile->role_slugs as $slug)
+                    <x-badge :variant="$slug === 'admin' ? 'danger' : ($slug === 'manager' ? 'warning' : 'brand')">
+                        {{ $roleMap[$slug] ?? ucfirst($slug) }}
+                    </x-badge>
+                @endforeach
+                @foreach ($profile->departments as $dept)
+                    <x-badge variant="neutral">{{ $dept->name }} ({{ $dept->code }})</x-badge>
+                @endforeach
+            </div>
+        </div>
+    </section>
+
+    <div class="prof-grid">
+        {{-- Read-Only Information Card (Not Input Boxes) --}}
+        <x-card title="Staff Information">
+            <dl class="prof-dl">
+                <div class="prof-dl-row">
+                    <dt>Full Name</dt>
+                    <dd>{{ $profile->name }}</dd>
                 </div>
+                <div class="prof-dl-row">
+                    <dt>Username</dt>
+                    <dd><code>{{ $profile->username }}</code></dd>
+                </div>
+                <div class="prof-dl-row">
+                    <dt>Email Address</dt>
+                    <dd>{{ $profile->email }}</dd>
+                </div>
+                <div class="prof-dl-row">
+                    <dt>Job Title</dt>
+                    <dd>{{ $profile->job_title ?: 'Not set' }}</dd>
+                </div>
+                <div class="prof-dl-row">
+                    <dt>Phone Number</dt>
+                    <dd>{{ $profile->phone ?: 'Not provided' }}</dd>
+                </div>
+                <div class="prof-dl-row">
+                    <dt>Office Location</dt>
+                    <dd>{{ $profile->office_location ?: 'Not assigned' }}</dd>
+                </div>
+            </dl>
+
+            <div class="prof-bio-block">
+                <h3 class="prof-bio-heading">About / Bio</h3>
+                <p class="prof-bio-text">{{ $profile->bio ?: 'No bio added yet. Click "Edit Phone & Bio" to add one.' }}</p>
+            </div>
+        </x-card>
+
+        {{-- Personal Activity Log Card --}}
+        <x-card title="My Recent Activity ({{ $activityLogs->count() }})" :padding="false">
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Action</th>
+                            <th>Details</th>
+                            <th>When</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($activityLogs as $log)
+                            @php
+                                $prefix = explode('.', $log->action)[0] ?? 'system';
+                                $variant = match ($prefix) {
+                                    'auth' => 'brand',
+                                    'document' => 'success',
+                                    'announcement' => 'warning',
+                                    'staff', 'department', 'security' => 'danger',
+                                    default => 'neutral',
+                                };
+                            @endphp
+                            <tr>
+                                <td><x-badge :variant="$variant">{{ $log->action }}</x-badge></td>
+                                <td class="prof-log-desc">{{ $log->description }}</td>
+                                <td class="prof-log-time">{{ optional($log->created_at)->format('M d, H:i') }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="3" class="text-muted text-center" style="padding: 24px;">
+                                    No activity recorded for your account yet.
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </x-card>
+    </div>
+
+    {{-- MODAL 1: Edit Phone & Bio Only --}}
+    <div id="editProfileModal" class="prof-modal-backdrop {{ $openEditModal ? 'is-open' : '' }}" role="dialog" aria-modal="true" aria-labelledby="editProfileTitle">
+        <div class="prof-modal">
+            <div class="prof-modal-header">
+                <h2 id="editProfileTitle" class="prof-modal-title">Edit Phone &amp; Bio</h2>
+                <button type="button" class="prof-modal-close" data-close-prof-modal="editProfileModal" aria-label="Close modal">&times;</button>
             </div>
 
-            <form method="POST" action="{{ route('profile.show') }}" class="prof-info-form form-stack" novalidate>
+            <form method="POST" action="{{ route('profile.update') }}" class="form-stack" novalidate>
                 @csrf
                 @method('PUT')
+                <input type="hidden" name="form_type" value="info">
 
-                <div class="prof-grid prof-grid-two">
-                    <div class="form-group">
-                        <label for="name" class="form-label">Full name</label>
-                        <input id="name" name="name" type="text" class="form-control" value="{{ old('name', data_get($profile, 'name', 'Alex Morgan')) }}" required autocomplete="name">
-                        <p class="form-error prof-error" data-profile-error="name">@error('name'){{ $message }}@enderror</p>
-                    </div>
-                    <div class="form-group">
-                        <label for="job_title" class="form-label">Job title</label>
-                        <input id="job_title" name="job_title" type="text" class="form-control" value="{{ old('job_title', data_get($profile, 'job_title', 'Operations Coordinator')) }}" autocomplete="organization-title">
-                        <p class="form-error prof-error" data-profile-error="job_title">@error('job_title'){{ $message }}@enderror</p>
-                    </div>
-                </div>
-
-                <div class="prof-grid prof-grid-two">
-                    <div class="form-group">
-                        <label for="phone" class="form-label">Phone</label>
-                        <input id="phone" name="phone" type="tel" class="form-control" value="{{ old('phone', data_get($profile, 'phone', '(555) 010-2468')) }}" autocomplete="tel">
-                        <p class="form-error prof-error" data-profile-error="phone">@error('phone'){{ $message }}@enderror</p>
-                    </div>
-                    <div class="form-group">
-                        <label for="office_location" class="form-label">Office location</label>
-                        <input id="office_location" name="office_location" type="text" class="form-control" value="{{ old('office_location', data_get($profile, 'office_location', 'Building A · Floor 3')) }}" autocomplete="street-address">
-                        <p class="form-error prof-error" data-profile-error="office_location">@error('office_location'){{ $message }}@enderror</p>
-                    </div>
+                <div class="form-group">
+                    <label for="prof_phone" class="form-label">Phone Number</label>
+                    <input id="prof_phone" name="phone" type="tel" class="form-control"
+                           value="{{ old('phone', $profile->phone) }}"
+                           placeholder="+237 6XX XXX XXX"
+                           autocomplete="tel">
+                    @error('phone')
+                        <span class="form-error">{{ $message }}</span>
+                    @enderror
                 </div>
 
                 <div class="form-group">
-                    <label for="bio" class="form-label">Bio</label>
-                    <textarea id="bio" name="bio" class="form-control prof-textarea" rows="5" maxlength="500">{{ old('bio', data_get($profile, 'bio', 'Operations coordinator helping teams share information, align priorities, and deliver excellent internal service.')) }}</textarea>
-                    <div class="prof-bio-meta"><span class="text-muted">A short description for your directory profile.</span><span data-prof-bio-count>0 / 500</span></div>
-                    <p class="form-error prof-error" data-profile-error="bio">@error('bio'){{ $message }}@enderror</p>
+                    <div class="prof-bio-label-row">
+                        <label for="prof_bio" class="form-label">Bio</label>
+                        <span class="text-muted" style="font-size: 12px;" data-prof-bio-count>0 / 500</span>
+                    </div>
+                    <textarea id="prof_bio" name="bio" rows="4" maxlength="500" class="form-control"
+                              placeholder="Write a short bio for your staff profile...">{{ old('bio', $profile->bio) }}</textarea>
+                    @error('bio')
+                        <span class="form-error">{{ $message }}</span>
+                    @enderror
                 </div>
 
-                <div class="prof-form-actions">
-                    <button type="reset" class="btn btn-secondary">Cancel</button>
+                <div class="prof-modal-actions">
+                    <button type="button" class="btn btn-secondary" data-close-prof-modal="editProfileModal">Cancel</button>
                     <button type="submit" class="btn btn-primary">Save Changes</button>
                 </div>
             </form>
-        </x-card>
+        </div>
+    </div>
 
-        <x-card title="Change Password">
-            <form method="POST" action="{{ route('profile.show') }}" class="prof-password-form form-stack" novalidate>
+    {{-- MODAL 2: Change Password --}}
+    <div id="changePasswordModal" class="prof-modal-backdrop {{ $openPasswordModal ? 'is-open' : '' }}" role="dialog" aria-modal="true" aria-labelledby="changePasswordTitle">
+        <div class="prof-modal">
+            <div class="prof-modal-header">
+                <h2 id="changePasswordTitle" class="prof-modal-title">Change Password</h2>
+                <button type="button" class="prof-modal-close" data-close-prof-modal="changePasswordModal" aria-label="Close modal">&times;</button>
+            </div>
+
+            <form method="POST" action="{{ route('profile.update') }}" class="form-stack" novalidate>
                 @csrf
                 @method('PUT')
+                <input type="hidden" name="form_type" value="password">
 
                 <div class="form-group">
-                    <label for="current_password" class="form-label">Current password</label>
-                    <div class="prof-password-field">
+                    <label for="current_password" class="form-label">Current Password *</label>
+                    <div class="prof-pw-row">
                         <input id="current_password" name="current_password" type="password" class="form-control" required autocomplete="current-password">
-                        <button type="button" class="prof-password-toggle" data-password-toggle="current_password" aria-label="Show current password" aria-pressed="false">Show</button>
+                        <button type="button" class="btn btn-secondary prof-pw-toggle" data-pw-toggle="current_password">Show</button>
                     </div>
-                    <p class="form-error prof-error" data-password-error="current_password">@error('current_password'){{ $message }}@enderror</p>
+                    @error('current_password')
+                        <span class="form-error">{{ $message }}</span>
+                    @enderror
                 </div>
 
                 <div class="form-group">
-                    <label for="password" class="form-label">New password</label>
-                    <div class="prof-password-field">
-                        <input id="password" name="password" type="password" class="form-control" required minlength="8" autocomplete="new-password">
-                        <button type="button" class="prof-password-toggle" data-password-toggle="password" aria-label="Show new password" aria-pressed="false">Show</button>
+                    <label for="new_password" class="form-label">New Password (min 8 characters) *</label>
+                    <div class="prof-pw-row">
+                        <input id="new_password" name="password" type="password" class="form-control" required minlength="8" autocomplete="new-password">
+                        <button type="button" class="btn btn-secondary prof-pw-toggle" data-pw-toggle="new_password">Show</button>
                     </div>
-                    <p class="form-error prof-error" data-password-error="password">@error('password'){{ $message }}@enderror</p>
+                    @error('password')
+                        <span class="form-error">{{ $message }}</span>
+                    @enderror
                 </div>
 
                 <div class="form-group">
-                    <label for="password_confirmation" class="form-label">Confirm new password</label>
-                    <div class="prof-password-field">
-                        <input id="password_confirmation" name="password_confirmation" type="password" class="form-control" required autocomplete="new-password">
-                        <button type="button" class="prof-password-toggle" data-password-toggle="password_confirmation" aria-label="Show confirmation password" aria-pressed="false">Show</button>
+                    <label for="new_password_confirmation" class="form-label">Confirm New Password *</label>
+                    <div class="prof-pw-row">
+                        <input id="new_password_confirmation" name="password_confirmation" type="password" class="form-control" required autocomplete="new-password">
+                        <button type="button" class="btn btn-secondary prof-pw-toggle" data-pw-toggle="new_password_confirmation">Show</button>
                     </div>
-                    <p class="form-error prof-error" data-password-confirmation-error aria-live="polite">@error('password_confirmation'){{ $message }}@enderror</p>
                 </div>
 
-                <button type="submit" class="btn btn-primary btn-block">Update Password</button>
+                <div class="prof-modal-actions">
+                    <button type="button" class="btn btn-secondary" data-close-prof-modal="changePasswordModal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Update Password</button>
+                </div>
             </form>
-        </x-card>
+        </div>
     </div>
 @endsection

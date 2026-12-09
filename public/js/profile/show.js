@@ -1,77 +1,65 @@
+/**
+ * TeamBoard — My Profile Interactions (public/js/profile/show.js)
+ * - Edit Phone & Bio modal
+ * - Change Password modal + show/hide toggles
+ * - Live bio character counter
+ */
 document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('[data-password-toggle]').forEach(function (button) {
-        button.addEventListener('click', function () {
-            var input = document.getElementById(button.getAttribute('data-password-toggle'));
-            if (!input) return;
-            var show = input.type === 'password';
-            input.type = show ? 'text' : 'password';
-            button.textContent = show ? 'Hide' : 'Show';
-            button.setAttribute('aria-label', (show ? 'Hide ' : 'Show ') + button.getAttribute('aria-label').replace(/^(Show|Hide) /, ''));
-            button.setAttribute('aria-pressed', String(show));
+    function openModal(id) {
+        var el = document.getElementById(id);
+        if (el) el.classList.add('is-open');
+    }
+
+    function closeAll() {
+        document.querySelectorAll('.prof-modal-backdrop.is-open').forEach(function (m) {
+            m.classList.remove('is-open');
+        });
+    }
+
+    var editBtn = document.getElementById('openEditProfileModal');
+    var pwBtn = document.getElementById('openChangePasswordModal');
+
+    if (editBtn) editBtn.addEventListener('click', function () { openModal('editProfileModal'); });
+    if (pwBtn) pwBtn.addEventListener('click', function () { openModal('changePasswordModal'); });
+
+    document.querySelectorAll('[data-close-prof-modal]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var target = document.getElementById(btn.getAttribute('data-close-prof-modal'));
+            if (target) target.classList.remove('is-open');
         });
     });
 
-    var bio = document.querySelector('#bio');
-    var bioCount = document.querySelector('[data-prof-bio-count]');
+    document.querySelectorAll('.prof-modal-backdrop').forEach(function (backdrop) {
+        backdrop.addEventListener('click', function (event) {
+            if (event.target === backdrop) backdrop.classList.remove('is-open');
+        });
+    });
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') closeAll();
+    });
+
+    // Bio character counter
+    var bioEl = document.getElementById('prof_bio');
+    var bioCounter = document.querySelector('[data-prof-bio-count]');
     function updateBioCount() {
-        if (bio && bioCount) bioCount.textContent = bio.value.length + ' / 500';
-    }
-    if (bio) {
-        updateBioCount();
-        bio.addEventListener('input', updateBioCount);
-    }
-
-    var infoForm = document.querySelector('.prof-info-form');
-    if (infoForm) {
-        infoForm.addEventListener('submit', function (event) {
-            var name = infoForm.querySelector('#name');
-            var error = infoForm.querySelector('[data-profile-error="name"]');
-            if (!name.value.trim()) {
-                name.classList.add('is-invalid');
-                name.setAttribute('aria-invalid', 'true');
-                if (error) error.textContent = 'Full name is required.';
-                event.preventDefault();
-            } else {
-                name.classList.remove('is-invalid');
-                name.setAttribute('aria-invalid', 'false');
-                if (error) error.textContent = '';
-            }
-        });
-    }
-
-    var passwordForm = document.querySelector('.prof-password-form');
-    if (passwordForm) {
-        var currentPassword = passwordForm.querySelector('#current_password');
-        var newPassword = passwordForm.querySelector('#password');
-        var confirmation = passwordForm.querySelector('#password_confirmation');
-        var confirmationError = passwordForm.querySelector('[data-password-confirmation-error]');
-
-        function checkMatch() {
-            var mismatch = confirmation.value && confirmation.value !== newPassword.value;
-            confirmation.classList.toggle('is-invalid', mismatch);
-            confirmation.setAttribute('aria-invalid', String(mismatch));
-            confirmationError.textContent = mismatch ? 'Passwords do not match.' : '';
-            return !mismatch;
+        if (bioEl && bioCounter) {
+            bioCounter.textContent = bioEl.value.length + ' / 500';
         }
-
-        confirmation.addEventListener('input', checkMatch);
-        passwordForm.addEventListener('submit', function (event) {
-            var valid = true;
-            if (!currentPassword.value) {
-                currentPassword.classList.add('is-invalid'); valid = false;
-            } else currentPassword.classList.remove('is-invalid');
-
-            if (newPassword.value.length < 8) {
-                newPassword.classList.add('is-invalid'); valid = false;
-                var passwordError = passwordForm.querySelector('[data-password-error="password"]');
-                if (passwordError) passwordError.textContent = 'Use at least 8 characters.';
-            } else newPassword.classList.remove('is-invalid');
-
-            if (!confirmation.value || !checkMatch()) valid = false;
-            if (!valid) event.preventDefault();
-        });
     }
-/* Page-specific vanilla JS for profile/show.blade.php */
-document.addEventListener('DOMContentLoaded', function () {
-    // Page script goes here
+    if (bioEl) {
+        bioEl.addEventListener('input', updateBioCount);
+        updateBioCount();
+    }
+
+    // Password visibility toggles
+    document.querySelectorAll('[data-pw-toggle]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var input = document.getElementById(btn.getAttribute('data-pw-toggle'));
+            if (!input) return;
+            var isPassword = input.type === 'password';
+            input.type = isPassword ? 'text' : 'password';
+            btn.textContent = isPassword ? 'Hide' : 'Show';
+        });
+    });
 });
